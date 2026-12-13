@@ -1,0 +1,118 @@
+{
+  "study": "03B",
+  "model": "Gemma 4 31B IT",
+  "revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+  "method": "4-bit QLoRA   /   Supervised only   /   One seed per fit",
+  "order": [
+    "untuned",
+    "mixed_public_pilot",
+    "qab_small"
+  ],
+  "accuracy": [
+    {
+      "name": "QAB Small training set",
+      "n": 1152,
+      "correct": [
+        462,
+        456,
+        867
+      ]
+    },
+    {
+      "name": "QAB Small evaluation set",
+      "n": 576,
+      "correct": [
+        223,
+        228,
+        396
+      ]
+    },
+    {
+      "name": "CompMath-MCQ",
+      "n": 1317,
+      "correct": [
+        1229,
+        1239,
+        1234
+      ],
+      "interval": [
+        -0.01442672741078208,
+        0.006074411541381929
+      ]
+    },
+    {
+      "name": "DROP numeric",
+      "n": 532,
+      "correct": [
+        451,
+        456,
+        454
+      ],
+      "interval": [
+        -0.018796992481203006,
+        0.011278195488721804
+      ]
+    }
+  ],
+  "simulated_success": {
+    "train": [
+      0.7091680632697211,
+      0.7084937625461154,
+      0.7277330292595757
+    ],
+    "eval": [
+      0.7037941614786783,
+      0.703598764207628,
+      0.7219758563571506
+    ]
+  },
+  "fits": [
+    {
+      "arm": "mixed_public_pilot",
+      "n": 1152,
+      "sources": [
+        "Neura-parse/quantum-computing",
+        "TIGER-Lab/MMLU-Pro"
+      ],
+      "tokens": 208185,
+      "targets": 2304,
+      "padded": 541456,
+      "seconds": 1034.358955533,
+      "steps": 72,
+      "median": 164.0,
+      "p90": 244,
+      "maximum": 864,
+      "minimum": 69,
+      "peak_gib": 25.428,
+      "mean_tokens": 180.71614583333334,
+      "estimated_gpu_usd": 0.186759255860125
+    },
+    {
+      "arm": "qab_small",
+      "n": 1152,
+      "sources": [
+        "QAB operating windows v2"
+      ],
+      "tokens": 536243,
+      "targets": 2304,
+      "padded": 541456,
+      "seconds": 1055.9653116029995,
+      "steps": 72,
+      "median": 477.0,
+      "p90": 484,
+      "maximum": 489,
+      "minimum": 438,
+      "peak_gib": 25.428,
+      "mean_tokens": 465.48871527777777,
+      "estimated_gpu_usd": 0.1906604034838749
+    }
+  ],
+  "accounting": {
+    "gpu": "L40S",
+    "usd_per_hour": 0.65,
+    "all_in_seconds": 7246,
+    "all_in_credits_usd": 1.31,
+    "cash_usd": 0
+  },
+  "interval": "99.375% paired bootstrap, QAB Small minus mixed public pilot, proportion units"
+}
