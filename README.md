@@ -19,13 +19,13 @@ Run `python3 verify.py` to verify the file digests, schemas and split separation
 
 ## What changed after training?
 
-Gemma 4 31B IT chose the best option on **396 of 576** evaluation decisions after QAB Small training, up from **223** before training. A simple calibration rule got **439**. On the two outside tests, the model answered five more CompMath-MCQ questions and three more numeric DROP questions correctly. Neither gain met the study target.
+Gemma 4 31B IT chose the best option on **396 of 576** evaluation decisions after QAB Small training, up from **223** before training. A simple calibration rule got **439**. On the two outside tests, the model answered five more CompMath-MCQ questions and three more numeric DROP questions correctly. Neither gain met the study target. Both confidence intervals include zero.
 
 ![Untuned and QAB Small evaluation accuracy, training size, time and cost](results/03B.png)
 
 [Read the methods and limitations](results/03B.md) · [Download evaluation counts and costs](results/03B.json)
 
-Each public training comparison requires a separate fit on one named dataset. The proposed NVIDIA quantum mechanics comparison has no results yet.
+Each public training comparison requires one named dataset, its own adapter and a separate timing receipt. The proposed NVIDIA quantum mechanics comparison has no results yet.
 
 ## Source
 

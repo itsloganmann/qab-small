@@ -73,5 +73,28 @@
     "original_rental_credits_usd": 1.31,
     "cash_usd": 0,
     "scope": "The original rental includes setup, additional experiments, evaluation and replay. Only the QAB Small fit is itemized here."
+  },
+  "paired_intervals": {
+    "method": "99.375% paired bootstrap for QAB Small minus untuned, in proportion units",
+    "outside_tests": {
+      "CompMath-MCQ": {
+        "interval": [
+          -0.005315110098709187,
+          0.012908124525436599
+        ],
+        "gained": 12,
+        "lost": 7,
+        "minimum_target": 0.05
+      },
+      "DROP (numeric)": {
+        "interval": [
+          0.0,
+          0.016917293233082706
+        ],
+        "gained": 3,
+        "lost": 0,
+        "minimum_target": 0.05
+      }
+    }
   }
 }
