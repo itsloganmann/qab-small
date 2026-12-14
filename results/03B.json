@@ -5,25 +5,14 @@
   "method": "4-bit QLoRA   /   Supervised only   /   One seed per fit",
   "order": [
     "untuned",
-    "mixed_public_pilot",
     "qab_small"
   ],
   "accuracy": [
-    {
-      "name": "QAB Small training set",
-      "n": 1152,
-      "correct": [
-        462,
-        456,
-        867
-      ]
-    },
     {
       "name": "QAB Small evaluation set",
       "n": 576,
       "correct": [
         223,
-        228,
         396
       ]
     },
@@ -32,66 +21,30 @@
       "n": 1317,
       "correct": [
         1229,
-        1239,
         1234
-      ],
-      "interval": [
-        -0.01442672741078208,
-        0.006074411541381929
       ]
     },
     {
-      "name": "DROP numeric",
+      "name": "DROP (numeric)",
       "n": 532,
       "correct": [
         451,
-        456,
         454
-      ],
-      "interval": [
-        -0.018796992481203006,
-        0.011278195488721804
       ]
     }
   ],
   "simulated_success": {
-    "train": [
-      0.7091680632697211,
-      0.7084937625461154,
-      0.7277330292595757
-    ],
     "eval": [
       0.7037941614786783,
-      0.703598764207628,
       0.7219758563571506
     ]
   },
   "fits": [
     {
-      "arm": "mixed_public_pilot",
-      "n": 1152,
-      "sources": [
-        "Neura-parse/quantum-computing",
-        "TIGER-Lab/MMLU-Pro"
-      ],
-      "tokens": 208185,
-      "targets": 2304,
-      "padded": 541456,
-      "seconds": 1034.358955533,
-      "steps": 72,
-      "median": 164.0,
-      "p90": 244,
-      "maximum": 864,
-      "minimum": 69,
-      "peak_gib": 25.428,
-      "mean_tokens": 180.71614583333334,
-      "estimated_gpu_usd": 0.186759255860125
-    },
-    {
       "arm": "qab_small",
       "n": 1152,
       "sources": [
-        "QAB operating windows v2"
+        "QAB Small"
       ],
       "tokens": 536243,
       "targets": 2304,
@@ -103,16 +56,45 @@
       "maximum": 489,
       "minimum": 438,
       "peak_gib": 25.428,
+      "source_revision": "dde3485cbabceb2d670d76d98b81675035b0317d",
       "mean_tokens": 465.48871527777777,
       "estimated_gpu_usd": 0.1906604034838749
     }
   ],
+  "pending": {
+    "dataset": "NVIDIA Nemotron-SFT-Science-v2",
+    "subset": "Quantum Mechanics",
+    "status": "not_run"
+  },
   "accounting": {
     "gpu": "L40S",
     "usd_per_hour": 0.65,
-    "all_in_seconds": 7246,
-    "all_in_credits_usd": 1.31,
-    "cash_usd": 0
+    "original_rental_seconds": 7246,
+    "original_rental_credits_usd": 1.31,
+    "cash_usd": 0,
+    "scope": "The original rental includes setup, additional experiments, evaluation and replay. Only the QAB Small fit is itemized here."
   },
-  "interval": "99.375% paired bootstrap, QAB Small minus mixed public pilot, proportion units"
+  "paired_intervals": {
+    "method": "99.375% paired bootstrap for QAB Small minus untuned, in proportion units",
+    "outside_tests": {
+      "CompMath-MCQ": {
+        "interval": [
+          -0.005315110098709187,
+          0.012908124525436599
+        ],
+        "gained": 12,
+        "lost": 7,
+        "minimum_target": 0.05
+      },
+      "DROP (numeric)": {
+        "interval": [
+          0.0,
+          0.016917293233082706
+        ],
+        "gained": 3,
+        "lost": 0,
+        "minimum_target": 0.05
+      }
+    }
+  }
 }
