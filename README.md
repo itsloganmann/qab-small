@@ -1,31 +1,39 @@
 # QAB Small
 
-Which adjustment should a quantum device make after calibration? Each prompt shows a single simulated operating window and five actions. Choose a pulse correction or a readout rule, including the option to keep the current setting.
+Can a model use calibration measurements to choose a better pulse or readout setting? Each task offers five actions, including keeping the current setting.
 
-[Training set](train.jsonl) · [Evaluation set](eval.jsonl) · [Accuracy and cost](results/03B.png) · [Original Quantum Agent Bench](https://github.com/itsloganmann/quantum-agent-bench-public)
+[Training data](train.jsonl) · [Evaluation prompts](eval.jsonl) · [Methods and costs](results/03B.md) · [Quantum Agent Bench](https://github.com/itsloganmann/quantum-agent-bench-public)
 
-| Split | Pulse decisions | Readout decisions | Simulation groups | Total | Included answers |
+## Gemma chose better settings. How much did that help?
+
+In [Study 03B](results/03B.md), Gemma 4 31B IT selected the best action **396 times in 576 decisions** after training, up from 223. A simple calibration rule still did better, with 439.
+
+Several choices can produce nearly identical outcomes. Simulated operation success rose from **70.38% to 72.20%**, below the two-point improvement target. The study used one training seed. Neither outside test established transfer.
+
+![Best-choice accuracy rose 30.03 points and operation success rose 1.82 points. Both outside test intervals include zero.](results/03B-outcomes.png)
+
+[Counts and intervals](results/03B.json) · [Chart source](results/plot_outcomes.py) · [Original scorecard](results/03B.png)
+
+## What the split tests
+
+Both splits sample new conditions from the same **18 designs**. The evaluation measures performance on familiar designs. Testing a new workflow requires a separate evaluation.
+
+| Split | Pulse | Readout | Groups | Decisions | Answers |
 | --- | ---: | ---: | ---: | ---: | --- |
 | Training | 448 | 704 | 144 | 1,152 | A to E |
 | Evaluation | 224 | 352 | 72 | 576 | Withheld |
 
-The two splits use independent simulation draws from the same **18 designs**. Each design contributes eight training groups and four evaluation groups. A group contains eight related decisions. This tests new conditions within familiar designs. The [original 52-task benchmark](https://github.com/itsloganmann/quantum-agent-bench-public#tasks) has its own cases, grades and leaderboard. No leaderboard case is in these files.
+Each group contains eight related decisions. Each design contributes eight training groups and four evaluation groups. These cases are separate from the original benchmark leaderboard.
 
-## Use the files
+## Use the data
 
-Each UTF-8 JSON line contains an `id`, a design name in `task`, a simulation `group` and a `prompt`. Only the training file has an `answer`. Provide just the prompt to the model. Return one capital letter. A keeps the existing setting and B through E select options a through d. The training label maximizes simulated success on separately sampled operations, with calibration estimates breaking ties.
+Each JSON line contains an `id`, a design in `task`, a simulation `group` and a `prompt`. Give the model only the prompt. Return a single capital letter. A keeps the setting. B through E select options a through d. Only training rows include an `answer`.
 
-Run `python3 verify.py` to verify the file digests, schemas and split separation. It uses the Python standard library. The evaluation answer key and per-option simulation outcomes stay private, so the public files support prediction and integrity checks only. For an independent future test, reserve fresh draws before training. Public prompts can enter later training corpora.
+The training label maximizes simulated success on separately sampled operations. Calibration estimates break ties. The evaluation key and per-option outcomes stay private. Reserve fresh cases before a new study because the prompts are public.
 
-## What changed after training?
+Run `uv run --no-project python verify.py` to check file digests, schemas and split separation. To rebuild the figure, run `uv run --no-project --with matplotlib==3.11.2 python results/plot_outcomes.py`.
 
-Gemma 4 31B IT chose the best option on **396 of 576** evaluation decisions after QAB Small training, up from **223** before training. A simple calibration rule got **439**. On the two outside tests, the model answered five more CompMath-MCQ questions and three more numeric DROP questions correctly. Neither gain met the study target. Both confidence intervals include zero.
-
-![Untuned and QAB Small evaluation accuracy, training size, time and cost](results/03B.png)
-
-[Read the methods and limitations](results/03B.md) · [Download evaluation counts and costs](results/03B.json)
-
-Each public training comparison requires one named dataset, its own adapter and a separate timing receipt. The proposed NVIDIA quantum mechanics comparison has no results yet.
+The proposed NVIDIA quantum mechanics comparison has no result. Each dataset comparison requires a separate adapter and timing record.
 
 ## Source
 
