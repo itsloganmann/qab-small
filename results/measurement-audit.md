@@ -62,3 +62,5 @@ Run `uv run --no-project python results/design_counts.py` to reproduce this tabl
 | readout-12 | 29 | 25 | 38 | 115/448 | 20 | 11 |
 | readout-14 | 34 | 24 | 39 | 122/448 | 18 | 13 |
 | readout-15 | 26 | 27 | 47 | 96/448 | 27 | 6 |
+
+[Follow-up](decision-audit.md) examines the calibration rule’s 280 misses and tests whether the short rehearsal can resolve them.
