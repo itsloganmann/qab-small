@@ -8,4 +8,6 @@ Read `/app/observations.json`. Each of the 64 records contains an ID and one dec
 
 Write `/app/submission.json` as one JSON object mapping all 64 IDs to uppercase letters. A keeps the current setting. B, C, D and E choose a, b, c and d respectively. Include each ID exactly once and no other keys or explanation. An invalid file earns zero. The verifier reports the fraction of answers matching the disclosed training key.
 
+The training key uses the option with the most correct classifications across equally sized samples of both states on a separate simulation sample. Ties favor higher estimated balanced accuracy under the fitted Gaussian model, then the earliest letter. Rehearsal counts are clues only.
+
 These are practice examples from the training split. The evaluation cases are separate.
