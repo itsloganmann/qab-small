@@ -48,7 +48,7 @@ def best(options, score):
     return max(range(5), key=lambda i: score(options[i]))
 
 
-def audit():
+def audit(by_design=False):
     cells = defaultdict(list)
     totals = defaultdict(Counter)
     for task, window, group, data, answer in rows():
@@ -58,7 +58,8 @@ def audit():
     for (task, _), cell in cells.items():
         if len({g for g, _, _ in cell}) != 8 or len(cell) != 8:
             raise ValueError("Need eight independent group IDs per design and window")
-        counts = totals["pulse" if task.startswith("control-") else "readout"]
+        family = "pulse" if task.startswith("control-") else "readout"
+        counts = totals[task if by_design else family]
         for group, data, answer in cell:
             options = [data["options"][key] for key in KEYS]
             def choose(observed):
@@ -67,11 +68,15 @@ def audit():
             counts["hold"] += answer == 0
             distances = costs(options)
             winners = [i for i, d in enumerate(distances) if d <= min(distances) + 1e-10]
-            counts["medoid"] += distances.index(min(distances)) == answer
+            is_medoid = distances.index(min(distances)) == answer
+            counts["medoid"] += is_medoid
             counts["tie_count"] += len(winners) > 1
             counts["random_order"] += Fraction(int(answer in winners), len(winners))
             counts["rehearsal"] += best(options, rehearsal) == answer
-            counts["matched"] += choose(data) == answer
+            is_match = choose(data) == answer
+            counts["matched"] += is_match
+            counts["gained"] += is_match and not is_medoid
+            counts["lost"] += is_medoid and not is_match
             counts["other_hits"] += sum(
                 choose(other) == answer for g, other, _ in cell if g != group
             )

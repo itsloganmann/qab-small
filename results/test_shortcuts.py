@@ -27,3 +27,21 @@ class CheckShortcuts(TestCase):
             for order in orders:
                 scores = costs([options[i] for i in order])
                 self.assertEqual(order[scores.index(min(scores))], selected)
+
+    def test_designs_reconcile(self):
+        designs = audit(by_design=True)
+        self.assertEqual(len(designs), 18)
+        families = audit()
+        for key, c in designs.items():
+            self.assertEqual(c["total"], 64)
+            self.assertEqual(c["matched"] - c["medoid"], c["gained"] - c["lost"])
+            self.assertGreater(c["medoid"] * 5, c["total"])
+            self.assertGreater(c["matched"], max(c["medoid"], c["rehearsal"]))
+            self.assertGreater(c["matched"] * 7, c["other_hits"])
+        for family, total in families.items():
+            members = [c for t, c in designs.items()
+                       if t.startswith("control-" if family == "pulse" else "readout-")]
+            for field in total:
+                self.assertEqual(sum(c[field] for c in members), total[field])
+        self.assertEqual(sum(c["gained"] for c in designs.values()), 445)
+        self.assertEqual(sum(c["lost"] for c in designs.values()), 125)
