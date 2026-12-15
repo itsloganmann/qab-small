@@ -31,3 +31,34 @@ uv run --no-project python verify.py
 uv run --no-project python results/check_shortcuts.py
 uv run --no-project python -m unittest discover -s results -p 'test_shortcuts.py'
 ```
+
+### Does one design explain the result?
+
+This follow-up uses the same rows as the initial audit. In **all 18 designs**, matched measurements beat swapped measurements and the option rule exceeded the 20% expected from a uniform guess. Matched measurements also beat the option and rehearsal rules in each design.
+
+Across the 1,152 decisions, replacing the option rule with the measurement rule corrected **445** choices and spoiled **125** correct ones. The net gain varied from 5 of 64 on readout 14 to 32 of 64 on pulse 05. The totals hide how much the value of the measurements depends on the design.
+
+Each row covers 64 decisions. Gains and losses compare matched against options on the same decisions. Swapped counts include seven substitutions per decision. These are descriptive comparisons on the training set. They cannot establish a causal effect on a model or transfer to a new workflow.
+
+Run `uv run --no-project python results/design_counts.py` to reproduce this table.
+
+| Design | Options | Rehearsal | Matched | Swapped | Gains | Losses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| control-pulses-04 | 32 | 35 | 49 | 197/448 | 26 | 9 |
+| control-pulses-05 | 26 | 47 | 58 | 209/448 | 34 | 2 |
+| control-pulses-07 | 33 | 44 | 56 | 209/448 | 29 | 6 |
+| control-pulses-10 | 43 | 40 | 55 | 250/448 | 19 | 7 |
+| control-pulses-11 | 30 | 41 | 55 | 188/448 | 30 | 5 |
+| control-pulses-12 | 38 | 43 | 54 | 219/448 | 20 | 4 |
+| control-pulses-13 | 33 | 43 | 51 | 223/448 | 24 | 6 |
+| readout-01 | 21 | 24 | 43 | 102/448 | 28 | 6 |
+| readout-02 | 25 | 29 | 49 | 111/448 | 30 | 6 |
+| readout-04 | 30 | 27 | 48 | 105/448 | 25 | 7 |
+| readout-05 | 30 | 38 | 45 | 145/448 | 23 | 8 |
+| readout-06 | 25 | 22 | 45 | 107/448 | 25 | 5 |
+| readout-08 | 34 | 30 | 46 | 134/448 | 22 | 10 |
+| readout-10 | 31 | 21 | 46 | 129/448 | 22 | 7 |
+| readout-11 | 32 | 34 | 48 | 137/448 | 23 | 7 |
+| readout-12 | 29 | 25 | 38 | 115/448 | 20 | 11 |
+| readout-14 | 34 | 24 | 39 | 122/448 | 18 | 13 |
+| readout-15 | 26 | 27 | 47 | 96/448 | 27 | 6 |
