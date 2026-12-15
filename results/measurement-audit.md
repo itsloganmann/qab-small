@@ -34,7 +34,7 @@ uv run --no-project python -m unittest discover -s results -p 'test_shortcuts.py
 
 ### Does one design explain the result?
 
-Before grouping rows, we expected two patterns in a majority of designs. Matched measurements would beat swapped measurements. The option rule would exceed the 20% expected from a uniform guess. Both patterns appeared in **all 18 designs**. Matched measurements also beat the option and rehearsal rules in each design.
+This follow-up uses the same rows as the initial audit. In **all 18 designs**, matched measurements beat swapped measurements and the option rule exceeded the 20% expected from a uniform guess. Matched measurements also beat the option and rehearsal rules in each design.
 
 Across the 1,152 decisions, replacing the option rule with the measurement rule corrected **445** choices and spoiled **125** correct ones. The net gain varied from 5 of 64 on readout 14 to 32 of 64 on pulse 05. The totals hide how much the value of the measurements depends on the design.
 
