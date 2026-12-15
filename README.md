@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/emula-on-dark.svg">
+  <img src="brand/emula-on-light.svg" width="162" alt="Emula Labs">
+</picture>
+
 # QAB Small
 
 Can a model use calibration measurements to choose a better pulse or readout setting? Each task offers five actions, including keeping the current setting.
@@ -13,6 +18,10 @@ Several choices can produce nearly identical outcomes. Simulated operation succe
 ![Best-choice accuracy rose 30.03 points and operation success rose 1.82 points. Both outside test intervals include zero.](results/03B-outcomes.png)
 
 [Counts and intervals](results/03B.json) · [Chart source](results/plot_outcomes.py) · [Original scorecard](results/03B.png)
+
+## Can a shortcut pick the answer?
+
+A rule that ignores all measurements picked 552 of 1,152 training labels. Changing the order of the options never changed which action it picked. [See the training audit and run the checks](results/measurement-audit.md).
 
 ## What the split tests
 
