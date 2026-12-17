@@ -1,0 +1,13 @@
+# Lead author per file, matching "Who did what" in README.md.
+* @itsloganmann
+/results/03B-outcomes.png @pkarakala
+/results/plot_outcomes.py @pkarakala
+/results/measurement-audit.md @pkarakala
+/results/check_shortcuts.py @pkarakala
+/results/test_shortcuts.py @pkarakala
+/results/design_counts.py @pkarakala
+/results/decision-audit.md @pkarakala
+/results/decision_audit.py @pkarakala
+/results/test_decision_audit.py @pkarakala
+/results/xfer-001.md @pkarakala
+/results/xfer-001/ @pkarakala

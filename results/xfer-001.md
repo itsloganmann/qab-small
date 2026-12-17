@@ -4,6 +4,8 @@
 
 **Answer-only training on the seven pulse designs improved Gemma on the eleven readout designs by 8 to 11 points over a matched control in all three seeds.** It passed the pre-registered transfer rule, against our own prediction. Training on 15 designs and testing on three unseen readout designs gave larger gains, but they did not hold on the shortcut-resistant questions. Every trained model stayed below the calibration rule.
 
+![XFER-001 results card](xfer-001/card.png)
+
 ## Pipeline at a glance
 
 ```mermaid
