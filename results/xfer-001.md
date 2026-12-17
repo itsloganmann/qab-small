@@ -7,21 +7,25 @@
 ## Pipeline at a glance
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph DATA["1 · Data"]
+        direction LR
         T["train.jsonl at 3bc74c5<br/>1,152 decisions · 18 designs"]
         N["Nemotron quantum MCQ<br/>1,152 rows, answer-only"]
     end
     subgraph SPLIT["2 · Splits (frozen)"]
+        direction LR
         X["Split X<br/>train 7 pulse designs<br/>test 11 readout designs"]
         D["Split D<br/>train 15 designs<br/>test 3 unseen readout designs"]
     end
     subgraph TRAIN["3 · Arms · Gemma 4 31B IT, 4-bit"]
+        direction LR
         U["Untuned"]
         Q["QAB QLoRA<br/>split train rows"]
         C["Control QLoRA<br/>Nemotron rows"]
     end
     subgraph SCORE["4 · Score"]
+        direction LR
         E["Best choice A–E<br/>highest next-token logit"]
         R["report.py<br/>QAB − control per seed<br/>group bootstrap 95% CI"]
         P{"Pass rule<br/>3 seeds · ≥5 pts<br/>CI > 0 on all and<br/>shortcut-resistant rows"}
