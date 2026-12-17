@@ -14,6 +14,21 @@ harbor run -p tasks/control-pulses-04 -a oracle
 ```
 
 The [post-training study](results/03B.md) reports held-out results and costs. The [measurement audit](results/measurement-audit.md) examines what can be inferred from the training inputs alone.
+The [transfer study](results/xfer-001.md) tests whether training on some designs helps on designs the model did not train on.
+
+## Who did what
+
+Each piece of work has one lead author. Git history has the details.
+
+| Work | Files | Lead |
+| --- | --- | --- |
+| Dataset release, verifier and design map | [train.jsonl](train.jsonl), [eval.jsonl](eval.jsonl), [verify.py](verify.py) | Logan Mann |
+| Harbor training packages | [tasks/](tasks/) | Logan Mann |
+| Post-training study 03B | [03B.md](results/03B.md), [03B.json](results/03B.json), [03B.png](results/03B.png) | Logan Mann |
+| Outcome comparison for 03B | [03B-outcomes.png](results/03B-outcomes.png), [plot_outcomes.py](results/plot_outcomes.py) | Pranav Reddy |
+| Measurement and shortcut audit | [measurement-audit.md](results/measurement-audit.md), [check_shortcuts.py](results/check_shortcuts.py), [design_counts.py](results/design_counts.py) | Pranav Reddy |
+| Decision audit | [decision-audit.md](results/decision-audit.md), [decision_audit.py](results/decision_audit.py) | Pranav Reddy |
+| Transfer study XFER-001 | [xfer-001.md](results/xfer-001.md), [xfer-001/](results/xfer-001/) | Pranav Reddy |
 
 ## Source
 

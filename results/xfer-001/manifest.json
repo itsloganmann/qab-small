@@ -1,0 +1,84 @@
+{
+ "qab_commit": "3bc74c5",
+ "qab_sha256": "05a20d3ca19c34587cc8dc969d431822061fb5ed0fc57599e9e4d871ef804f5d",
+ "splits": {
+  "X": {
+   "train": 448,
+   "test": 704,
+   "train_designs": [
+    "control-pulses-04",
+    "control-pulses-05",
+    "control-pulses-07",
+    "control-pulses-10",
+    "control-pulses-11",
+    "control-pulses-12",
+    "control-pulses-13"
+   ],
+   "test_designs": [
+    "readout-01",
+    "readout-02",
+    "readout-04",
+    "readout-05",
+    "readout-06",
+    "readout-08",
+    "readout-10",
+    "readout-11",
+    "readout-12",
+    "readout-14",
+    "readout-15"
+   ],
+   "shortcut_resistant": 387,
+   "baselines": {
+    "hold": 88,
+    "options_only": 317,
+    "rehearsal": 301,
+    "calibration": 494
+   },
+   "baselines_shortcut_resistant": {
+    "hold": 19,
+    "options_only": 0,
+    "rehearsal": 146,
+    "calibration": 263
+   }
+  },
+  "D": {
+   "train": 960,
+   "test": 192,
+   "train_designs": [
+    "control-pulses-04",
+    "control-pulses-05",
+    "control-pulses-07",
+    "control-pulses-10",
+    "control-pulses-11",
+    "control-pulses-12",
+    "control-pulses-13",
+    "readout-01",
+    "readout-02",
+    "readout-04",
+    "readout-05",
+    "readout-06",
+    "readout-08",
+    "readout-10",
+    "readout-11"
+   ],
+   "test_designs": [
+    "readout-12",
+    "readout-14",
+    "readout-15"
+   ],
+   "shortcut_resistant": 103,
+   "baselines": {
+    "hold": 24,
+    "options_only": 89,
+    "rehearsal": 76,
+    "calibration": 124
+   },
+   "baselines_shortcut_resistant": {
+    "hold": 6,
+    "options_only": 0,
+    "rehearsal": 36,
+    "calibration": 65
+   }
+  }
+ }
+}
