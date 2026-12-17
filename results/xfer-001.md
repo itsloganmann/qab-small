@@ -4,6 +4,69 @@
 
 **Answer-only training on the seven pulse designs improved Gemma on the eleven readout designs by 8 to 11 points over a matched control in all three seeds.** It passed the pre-registered transfer rule, against our own prediction. Training on 15 designs and testing on three unseen readout designs gave larger gains, but they did not hold on the shortcut-resistant questions. Every trained model stayed below the calibration rule.
 
+## Pipeline at a glance
+
+```mermaid
+flowchart LR
+    subgraph DATA["1 · Data"]
+        T["train.jsonl at 3bc74c5<br/>1,152 decisions · 18 designs"]
+        N["Nemotron quantum MCQ<br/>1,152 rows, answer-only"]
+    end
+    subgraph SPLIT["2 · Splits (frozen)"]
+        X["Split X<br/>train 7 pulse designs<br/>test 11 readout designs"]
+        D["Split D<br/>train 15 designs<br/>test 3 unseen readout designs"]
+    end
+    subgraph TRAIN["3 · Arms · Gemma 4 31B IT, 4-bit"]
+        U["Untuned"]
+        Q["QAB QLoRA<br/>split train rows"]
+        C["Control QLoRA<br/>Nemotron rows"]
+    end
+    subgraph SCORE["4 · Score"]
+        E["Best choice A–E<br/>highest next-token logit"]
+        R["report.py<br/>QAB − control per seed<br/>group bootstrap 95% CI"]
+        P{"Pass rule<br/>3 seeds · ≥5 pts<br/>CI > 0 on all and<br/>shortcut-resistant rows"}
+    end
+    T --> X & D
+    X & D --> Q
+    N --> C
+    U & Q & C --> E --> R --> P
+    P -->|X| PASS["Transfer shown"]
+    P -->|D| FAIL["Not shown"]
+```
+
+Each trained arm runs once per seed (1, 2, 3) on each split, so a full run is 2 untuned evaluations and 12 fits. The no-model rules (hold, options only, rehearsal, calibration) are scored on the same test rows for comparison.
+
+```mermaid
+flowchart TB
+    subgraph X["Split X · cross-family"]
+        direction LR
+        XP["Pulse designs<br/>04 05 07 10 11 12 13<br/>448 train rows"] -.->|"no overlap"| XR["Readout designs<br/>01 02 04 05 06 08 10 11 12 14 15<br/>704 test rows · 387 resistant"]
+    end
+    subgraph D["Split D · unseen designs"]
+        direction LR
+        DT["7 pulse + 8 readout designs<br/>960 train rows"] -.->|"no overlap"| DH["readout-12 · 14 · 15<br/>192 test rows · 103 resistant"]
+    end
+```
+
+A shortcut-resistant row is one where the options-only rule, which ignores the measurements, picks the wrong action. A model can only score there by using the measurements.
+
+```mermaid
+sequenceDiagram
+    participant P as Protocol
+    participant A as Run a (spot)
+    participant B as Run b (on demand)
+    participant Dd as Run d (on demand)
+    participant S as report.py
+    P->>A: frozen 16 Dec 20:14 UTC
+    A--xA: preempted during model download, no predictions
+    P->>B: splits D then X, 4h20m cap
+    B->>S: 13 of 14 prediction sets
+    Note over B: cap reached before X control seed 3
+    P->>Dd: X control seed 3 only
+    Dd->>S: control seed 3, plus untuned X (identical to run b)
+    S->>S: X passes · D does not
+```
+
 ## Question and design
 
 Does training on QAB Small decisions help on QAB Small decisions the model did not train on, beyond what the same amount of generic quantum training does? The protocol was frozen before the first run.
