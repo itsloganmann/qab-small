@@ -188,7 +188,29 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional second .jsonl/.jsonl.gz file to measure exact normalized overlap",
     )
+    parser.add_argument(
+        "--compare-field",
+        help="Prompt field for the second file only (defaults to --field)",
+    )
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--compare-filter",
+        action="append",
+        type=parse_filter,
+        help="Replace inherited filters on the second file with key=value (repeatable)",
+    )
+    selection.add_argument(
+        "--compare-unfiltered",
+        action="store_true",
+        help="Apply --filter to the primary file only",
+    )
     args = parser.parse_args(argv)
+    if args.compare is None and (
+        args.compare_field is not None or args.compare_filter or args.compare_unfiltered
+    ):
+        parser.error("comparison options require --compare")
+    if args.compare_field is not None and not args.compare_field.strip():
+        parser.error("--compare-field cannot be empty")
 
     with open_jsonl(args.input) as handle:
         summary, primary_hashes = inventory_stream(
@@ -197,12 +219,23 @@ def main(argv: list[str] | None = None) -> int:
 
     output = {"input": str(args.input), "field": args.field, **summary}
     if args.compare is not None:
+        field = args.compare_field or args.field
+        filters = [] if args.compare_unfiltered else (args.compare_filter or args.filters)
         with open_jsonl(args.compare) as handle:
             compare_summary, compare_hashes = inventory_stream(
-                handle, field_path=args.field, filters=args.filters, targets=args.targets
+                handle, field_path=field, filters=filters, targets=args.targets
             )
+        # Zero shared hashes can also mean that one schema yielded no usable text.
+        if not primary_hashes or not compare_hashes:
+            coverage = "no_resolved_prompts_on_one_or_both_sides"
+        elif summary["unresolved_rows"] or compare_summary["unresolved_rows"]:
+            coverage = "some_unresolved"
+        else:
+            coverage = "all_matching_prompts_resolved"
         output["compare"] = {
             "input": str(args.compare),
+            "field": field,
+            "overlap_coverage": coverage,
             **compare_summary,
             "overlap_exact_normalized": len(primary_hashes & compare_hashes),
         }

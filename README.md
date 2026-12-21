@@ -23,8 +23,11 @@ Multi-trace SFT datasets often save multiple solutions for the same question, so
 ```sh
 python3 tools/dedupe_inventory.py train.jsonl --targets 432,1728,6912
 python3 tools/dedupe_inventory.py vendor.jsonl.gz --field messages:user --compare rqa.jsonl.gz
+python3 tools/dedupe_inventory.py train.jsonl --compare public.jsonl.gz --compare-field messages:user --compare-filter meta.subject=Physics
 python3 -m unittest discover -s tests -v
 ```
+
+The second file inherits the first file’s field and filters. Use `--compare-field` to read a different schema, `--compare-filter` to replace the inherited filters, or `--compare-unfiltered` to clear them. Check `compare.overlap_coverage` before interpreting zero matches. Only readable prompts in matching rows enter the comparison. Different wording can hide the same problem even when every row resolves.
 
 ## Who did what
 

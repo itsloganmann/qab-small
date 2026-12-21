@@ -146,6 +146,73 @@ class TestDedupeInventory(unittest.TestCase):
             self.assertEqual(data["compare"]["overlap_exact_normalized"], 1)
             self.assertEqual(data["shortfall_by_target"], {"2": 0, "10": 8})
 
+    def compare(self, primary, secondary, *args):
+        with tempfile.TemporaryDirectory() as tmp:
+            p1 = Path(tmp) / "flat.jsonl"
+            p2 = Path(tmp) / "chat.jsonl.gz"
+            p1.write_text("".join(json.dumps(r) + "\n" for r in primary), encoding="utf-8")
+            with gzip.open(p2, "wt", encoding="utf-8") as fh:
+                fh.writelines(json.dumps(r) + "\n" for r in secondary)
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "dedupe_inventory.py"),
+                 str(p1), "--compare", str(p2), *args],
+                check=True, capture_output=True, text=True,
+            )
+            return json.loads(proc.stdout)
+
+    def test_cross_schema_overlap_and_unreadable_followup(self):
+        flat = [{"prompt": "Shared   prompt"}, {"prompt": "Follow up"}]
+        chat = [
+            {"messages": [{"role": "user", "content": "Shared prompt"}]},
+            {"messages": [{"role": "user", "content": []},
+                          {"role": "user", "content": "Follow up"}]},
+        ]
+        missing = self.compare(flat, chat)["compare"]
+        self.assertEqual(missing["overlap_exact_normalized"], 0)
+        self.assertEqual(missing["overlap_coverage"], "no_resolved_prompts_on_one_or_both_sides")
+        primary_missing = self.compare([], chat, "--compare-field", "messages:user")["compare"]
+        self.assertEqual(primary_missing["overlap_coverage"], missing["overlap_coverage"])
+        matched = self.compare(flat, chat, "--compare-field", "messages:user")["compare"]
+        self.assertEqual(matched["field"], "messages:user")
+        self.assertEqual(matched["overlap_exact_normalized"], 1)
+        self.assertEqual(matched["unresolved_rows"], 1)
+        self.assertEqual(matched["overlap_coverage"], "some_unresolved")
+
+    def test_comparison_filters_inherit_replace_or_clear(self):
+        left = [{"subject": "Physics", "prompt": "X"}, {"subject": "Other", "prompt": "Y"}]
+        right = [
+            {"subject": "Physics", "prompt": "Y"},
+            {"meta": {"tags": ["Physics"]}, "format": "Open", "prompt": "X"},
+            {"meta": {"tags": ["Physics"]}, "format": "Choice", "prompt": "Y"},
+        ]
+        for flags, count, hits in [
+            ([], 1, 0),
+            (["--compare-filter", "meta.tags=Physics", "--compare-filter", "format=Open"], 1, 1),
+            (["--compare-unfiltered"], 3, 1),
+        ]:
+            out = self.compare(left, right, "--filter", "subject=Physics", *flags)
+            self.assertEqual(out["matching_rows"], 1)
+            self.assertEqual(out["compare"]["matching_rows"], count)
+            self.assertEqual(out["compare"]["overlap_exact_normalized"], hits)
+            self.assertEqual(out["compare"]["overlap_coverage"], "all_matching_prompts_resolved")
+
+    def test_comparison_options_require_a_second_file(self):
+        for flags in [
+            ["--compare-field", "messages:user"],
+            ["--compare-filter", "subject=Physics"],
+            ["--compare-unfiltered"],
+            ["--compare", "b", "--compare-filter", "subject=P", "--compare-unfiltered"],
+            ["--compare", "b", "--compare-field", "  "],
+        ]:
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "dedupe_inventory.py"), "a", *flags],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertNotIn("Traceback", proc.stderr)
+            if "--compare" not in flags:
+                self.assertIn("require --compare", proc.stderr)
+
     def test_qab_small_train_jsonl_has_1152_unique_prompts(self):
         train_path = ROOT / "train.jsonl"
         with train_path.open("r", encoding="utf-8") as fh:
