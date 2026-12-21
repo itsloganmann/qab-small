@@ -105,9 +105,8 @@ def inventory_stream(
         total_rows += 1
         record = json.loads(line)
         if not isinstance(record, dict):
-            matching_rows += 1
-            unresolved_rows += 1
-            continue
+            # No fields to match. Without filters the row remains unresolved.
+            record = {}
         if not matches_filters(record, filters):
             continue
         matching_rows += 1

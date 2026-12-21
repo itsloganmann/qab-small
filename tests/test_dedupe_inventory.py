@@ -92,6 +92,27 @@ class TestDedupeInventory(unittest.TestCase):
         self.assertEqual(summary["duplicate_excess"], 0)
         self.assertEqual(hashes, expected)
 
+    def test_non_object_rows_cannot_satisfy_a_field_filter(self):
+        rows = [
+            "null",
+            "[]",
+            json.dumps("Physics"),
+            json.dumps({}),
+            json.dumps({"subject": "Physics"}),
+            json.dumps({"subject": "Physics", "prompt": "Measure the period"}),
+        ]
+        filtered, hashes = inventory_stream(rows, filters=[("subject", "Physics")], targets=[3])
+        self.assertEqual(filtered["total_rows"], 6)
+        self.assertEqual(filtered["matching_rows"], 2)
+        self.assertEqual(filtered["unresolved_rows"], 1)
+        self.assertEqual(filtered["upper_bound_distinct"], 2)
+        self.assertEqual(filtered["shortfall_by_target"], {"3": 1})
+
+        unfiltered, all_hashes = inventory_stream(rows)
+        self.assertEqual(unfiltered["matching_rows"], 6)
+        self.assertEqual(unfiltered["unresolved_rows"], 5)
+        self.assertEqual(hashes, all_hashes)
+
     def test_cli_gzip_and_cross_file_overlap(self):
         with tempfile.TemporaryDirectory() as tmp:
             p1 = Path(tmp) / "vendor.jsonl.gz"
