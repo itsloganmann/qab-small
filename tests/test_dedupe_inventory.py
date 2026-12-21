@@ -160,6 +160,37 @@ class TestDedupeInventory(unittest.TestCase):
             )
             return json.loads(proc.stdout)
 
+    def test_shared_templates_count_groups_instead_of_pairs(self):
+        left = [{"prompt": q} for q in ("Add 1", "Add 2", "Add 3", "Scale 0.6", "Scale 0.6")]
+        right = [{"prompt": q} for q in ("Add 1", "Add 2", "Add 4", "Scale 1e-3", "Scale 5")]
+        default = self.compare(left, right)["compare"]
+        self.assertNotIn("overlap_number_masked", default)
+        self.assertNotIn("overlap_only_after_number_masking", default)
+        for a, b in ((left, right), (right, left)):
+            comp = self.compare(a, b, "--compare-templates")["compare"]
+            self.assertEqual(comp["overlap_exact_normalized"], 2)
+            self.assertEqual(comp["overlap_number_masked"], 2)
+            self.assertEqual(comp["overlap_only_after_number_masking"], 1)
+
+    def test_template_comparison_respects_filters_and_missing_first_message(self):
+        left = [{"prompt": p} for p in ("Time 10", "Rate 20", "Flux 30")]
+        right = [
+            {"tag": "A", "messages": [{"role": "user", "content": "Time 15"}]},
+            {"tag": "B", "messages": [{"role": "user", "content": "Rate 22"}]},
+            {"tag": "A", "messages": [{"role": "user", "content": None},
+                                     {"role": "user", "content": "Flux 39"}]},
+        ]
+        flags = ("--compare-field", "messages:user", "--compare-filter", "tag=A", "--compare-templates")
+        comp = self.compare(left, right, *flags)["compare"]
+        self.assertEqual(comp["overlap_coverage"], "some_unresolved")
+        self.assertEqual(comp["overlap_exact_normalized"], 0)
+        self.assertEqual(comp["overlap_number_masked"], 1)
+        self.assertEqual(comp["overlap_only_after_number_masking"], 1)
+        empty = self.compare(left, [], *flags)["compare"]
+        self.assertEqual(empty["overlap_coverage"], "no_resolved_prompts_on_one_or_both_sides")
+        self.assertEqual(empty["overlap_number_masked"], 0)
+        self.assertEqual(empty["overlap_only_after_number_masking"], 0)
+
     def test_cross_schema_overlap_and_unreadable_followup(self):
         flat = [{"prompt": "Shared   prompt"}, {"prompt": "Follow up"}]
         chat = [
@@ -259,6 +290,7 @@ class TestDedupeInventory(unittest.TestCase):
             ["--compare-field", "messages:user"],
             ["--compare-filter", "subject=Physics"],
             ["--compare-unfiltered"],
+            ["--compare-templates"],
             ["--compare", "b", "--compare-filter", "subject=P", "--compare-unfiltered"],
             ["--compare", "b", "--compare-field", "  "],
         ]:

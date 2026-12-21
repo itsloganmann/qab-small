@@ -104,6 +104,8 @@ def _inventory_stream(
     field_path: str,
     filters: list[tuple[str, str]] | None,
     targets: list[int] | None,
+    *,
+    templates: dict[str, str] | None = None,
 ) -> tuple[dict, set[str], dict[str, str | None]]:
     # Keep one digest per question. None means at least two prefixes occurred.
     prefixes: dict[str, str | None] = {}
@@ -142,7 +144,10 @@ def _inventory_stream(
             digest = sha256_hex(json.dumps(prefix, sort_keys=True, separators=(",", ":")))
             if prefixes.setdefault(key, digest) != digest:
                 prefixes[key] = None
-        masked_hashes.add(sha256_hex(mask_numbers(norm)))
+        masked = sha256_hex(mask_numbers(norm))
+        masked_hashes.add(masked)
+        if templates is not None:
+            templates[key] = masked
 
     distinct_norm = len(norm_counts)
     freq_hist = Counter(norm_counts.values())
@@ -222,6 +227,11 @@ def main(argv: list[str] | None = None) -> int:
         "--compare-field",
         help="Prompt field for the second file only (defaults to --field)",
     )
+    parser.add_argument(
+        "--compare-templates",
+        action="store_true",
+        help="Also count shared prompts after masking numbers (requires --compare)",
+    )
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--compare-filter",
@@ -237,14 +247,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.compare is None and (
         args.compare_field is not None or args.compare_filter or args.compare_unfiltered
+        or args.compare_templates
     ):
         parser.error("comparison options require --compare")
     if args.compare_field is not None and not args.compare_field.strip():
         parser.error("--compare-field cannot be empty")
 
+    primary_templates: dict[str, str] = {}
+    compare_templates: dict[str, str] = {}
     with open_jsonl(args.input) as handle:
         summary, primary_hashes, primary_prefixes = _inventory_stream(
-            handle, field_path=args.field, filters=args.filters, targets=args.targets
+            handle, field_path=args.field, filters=args.filters, targets=args.targets,
+            templates=primary_templates if args.compare_templates else None,
         )
 
     output = {"input": str(args.input), "field": args.field, **summary}
@@ -253,7 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         filters = [] if args.compare_unfiltered else (args.compare_filter or args.filters)
         with open_jsonl(args.compare) as handle:
             compare_summary, compare_hashes, compare_prefixes = _inventory_stream(
-                handle, field_path=field, filters=filters, targets=args.targets
+                handle, field_path=field, filters=filters, targets=args.targets,
+                templates=compare_templates if args.compare_templates else None,
             )
         # Zero shared hashes can also mean that one schema yielded no usable text.
         if not primary_hashes or not compare_hashes:
@@ -270,6 +285,12 @@ def main(argv: list[str] | None = None) -> int:
             **compare_summary,
             "overlap_exact_normalized": len(shared),
         }
+        if args.compare_templates:
+            common = set(primary_templates.values()).intersection(compare_templates.values())
+            # Multiple exact matches can belong to a single shared template.
+            exact_templates = {primary_templates[key] for key in shared}
+            output["compare"]["overlap_number_masked"] = len(common)
+            output["compare"]["overlap_only_after_number_masking"] = len(common - exact_templates)
         if args.field == field == "messages:user":
             output["compare"]["overlap_with_varying_prefix"] = sum(
                 primary_prefixes[key] is None or primary_prefixes[key] != compare_prefixes[key]
