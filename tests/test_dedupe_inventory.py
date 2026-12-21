@@ -64,6 +64,34 @@ class TestDedupeInventory(unittest.TestCase):
         self.assertEqual(summary["upper_bound_distinct"], 2)
         self.assertEqual(summary["shortfall_by_target"], {"3": 1})
 
+    def test_unreadable_first_user_turn_never_counts_a_follow_up(self):
+        first_turns = [
+            {"role": "user"},
+            {"role": "user", "content": None},
+            {"role": "user", "content": "  "},
+            {"role": "user", "content": [{"type": "image"}]},
+            {"role": "user", "content": "Original question"},
+        ]
+        rows = [
+            json.dumps(
+                {
+                    "messages": [
+                        {"role": "system", "content": "Instructions"},
+                        first,
+                        {"role": "assistant", "content": "Answer"},
+                        {"role": "user", "content": "Please explain"},
+                    ]
+                }
+            )
+            for first in first_turns
+        ]
+        summary, hashes = inventory_stream(rows, field_path="messages:user")
+        _, expected = inventory_stream([json.dumps({"prompt": "Original question"})])
+        self.assertEqual(summary["unresolved_rows"], 4)
+        self.assertEqual(summary["distinct_normalized_nfc"], 1)
+        self.assertEqual(summary["duplicate_excess"], 0)
+        self.assertEqual(hashes, expected)
+
     def test_cli_gzip_and_cross_file_overlap(self):
         with tempfile.TemporaryDirectory() as tmp:
             p1 = Path(tmp) / "vendor.jsonl.gz"

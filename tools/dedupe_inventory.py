@@ -49,8 +49,8 @@ def extract_prompt(record: dict, field_path: str) -> str | None:
         for msg in messages:
             if isinstance(msg, dict) and msg.get("role") == "user":
                 content = msg.get("content")
-                if isinstance(content, str) and content.strip():
-                    return content
+                # A later user turn can be a follow-up to an unreadable question.
+                return content if isinstance(content, str) and content.strip() else None
         return None
     value = lookup_field(record, field_path)
     if isinstance(value, str) and value.strip():
