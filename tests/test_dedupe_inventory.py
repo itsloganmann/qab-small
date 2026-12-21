@@ -178,6 +178,64 @@ class TestDedupeInventory(unittest.TestCase):
         self.assertEqual(matched["unresolved_rows"], 1)
         self.assertEqual(matched["overlap_coverage"], "some_unresolved")
 
+    def test_prefix_variation_counts_questions_without_changing_overlap(self):
+        metres = {"role": "system", "content": "Use metres"}
+        km = {"role": "system", "content": "Use kilometres"}
+        question = {"role": "user", "content": "Find R"}
+        rows = [
+            {"messages": [metres, question]},
+            {"messages": [km, {"role": "user", "content": " Find  R "}]},
+            {"messages": [question]},
+            {"messages": [km, {"role": "user", "content": None}, question]},
+            {"messages": [metres, {"role": "user", "content": "Find T"}]},
+        ]
+        result = self.compare([{"prompt": "Find R"}], rows, "--compare-field", "messages:user")
+        self.assertNotIn("chat_context", result)
+        other = result["compare"]
+        self.assertEqual(other["distinct_normalized_nfc"], 2)
+        self.assertEqual(other["unresolved_rows"], 1)
+        self.assertEqual(other["overlap_exact_normalized"], 1)
+        self.assertEqual(other["chat_context"], {
+            "resolved_rows_with_prefix": 3,
+            "normalized_prompts_with_varying_prefix": 1,
+        })
+        self.assertNotIn("overlap_with_varying_prefix", other)
+        for text in ("Find R", "metres", "kilometres"):
+            self.assertNotIn(text, json.dumps(result))
+
+    def test_prefix_comparison_ignores_answers_key_order_and_filtered_rows(self):
+        first = {"role": "system", "content": "Units"}
+        second = {"role": "developer", "content": "Units"}
+
+        def chat(prefix, text, answer, keep=True):
+            return {"keep": keep, "messages": [
+                *prefix, {"role": "user", "content": text},
+                {"role": "assistant", "content": answer},
+            ]}
+
+        a = chat([first], "λ", "one")
+        b = chat([dict(reversed(list(first.items())))], "λ", "two")
+        left = [a, b, chat([second], "λ", "three", False),
+                chat([], "Café", "four"), chat([first], "R", "five")]
+        right = [b, chat([first], "Cafe\u0301", "six"), chat([second], "R", "seven"),
+                 chat([], "Y", "eight"), chat([first], "Y", "nine")]
+        result = self.compare(left, right, "--field", "messages:user", "--filter", "keep=True")
+        self.assertEqual(result["chat_context"]["normalized_prompts_with_varying_prefix"], 0)
+        other = result["compare"]
+        self.assertEqual(other["chat_context"]["normalized_prompts_with_varying_prefix"], 1)
+        self.assertEqual(other["overlap_exact_normalized"], 3)
+        self.assertEqual(other["overlap_with_varying_prefix"], 2)
+
+    def test_prefix_variation_in_either_file_counts_shared_question_once(self):
+        q = {"role": "user", "content": "A"}
+        first = {"role": "system", "content": "One"}
+        second = {"role": "system", "content": "Two"}
+        a = {"messages": [first, second, q]}
+        b = {"messages": [second, first, q]}
+        for left, right in [([a], [a, b]), ([a, b], [a]), ([a, b], [b, a])]:
+            out = self.compare(left, right, "--field", "messages:user")
+            self.assertEqual(out["compare"]["overlap_with_varying_prefix"], 1)
+
     def test_comparison_filters_inherit_replace_or_clear(self):
         left = [{"subject": "Physics", "prompt": "X"}, {"subject": "Other", "prompt": "Y"}]
         right = [

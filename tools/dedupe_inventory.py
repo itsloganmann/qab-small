@@ -40,22 +40,28 @@ def lookup_field(record: dict, field_path: str):
     return current
 
 
-def extract_prompt(record: dict, field_path: str) -> str | None:
-    """Return prompt text from a field path or from the first user turn in 'messages'."""
+def _prompt_and_prefix(record: dict, field_path: str) -> tuple[str | None, list]:
     if field_path == "messages:user":
         messages = record.get("messages")
         if not isinstance(messages, list):
-            return None
-        for msg in messages:
+            return None, []
+        for i, msg in enumerate(messages):
             if isinstance(msg, dict) and msg.get("role") == "user":
                 content = msg.get("content")
-                # A later user turn can be a follow-up to an unreadable question.
-                return content if isinstance(content, str) and content.strip() else None
-        return None
+                if isinstance(content, str) and content.strip():
+                    return content, messages[:i]
+                # A later turn can be a follow-up to an unreadable question.
+                break
+        return None, []
     value = lookup_field(record, field_path)
     if isinstance(value, str) and value.strip():
-        return value
-    return None
+        return value, []
+    return None, []
+
+
+def extract_prompt(record: dict, field_path: str) -> str | None:
+    """Return prompt text from a field path or the first user turn."""
+    return _prompt_and_prefix(record, field_path)[0]
 
 
 def matches_filters(record: dict, filters: list[tuple[str, str]]) -> bool:
@@ -89,6 +95,19 @@ def inventory_stream(
     filters: list[tuple[str, str]] | None = None,
     targets: list[int] | None = None,
 ) -> tuple[dict, set[str]]:
+    summary, hashes, _ = _inventory_stream(lines, field_path, filters, targets)
+    return summary, hashes
+
+
+def _inventory_stream(
+    lines: Iterable[str],
+    field_path: str,
+    filters: list[tuple[str, str]] | None,
+    targets: list[int] | None,
+) -> tuple[dict, set[str], dict[str, str | None]]:
+    # Keep one digest per question. None means at least two prefixes occurred.
+    prefixes: dict[str, str | None] = {}
+    prefixed_rows = 0
     filters = filters or []
     targets = targets or []
     total_rows = 0
@@ -110,13 +129,19 @@ def inventory_stream(
         if not matches_filters(record, filters):
             continue
         matching_rows += 1
-        prompt = extract_prompt(record, field_path)
+        prompt, prefix = _prompt_and_prefix(record, field_path)
         if prompt is None:
             unresolved_rows += 1
             continue
         exact_hashes.add(sha256_hex(prompt))
         norm = normalize_prompt(prompt)
-        norm_counts[sha256_hex(norm)] += 1
+        key = sha256_hex(norm)
+        norm_counts[key] += 1
+        if field_path == "messages:user":
+            prefixed_rows += bool(prefix)
+            digest = sha256_hex(json.dumps(prefix, sort_keys=True, separators=(",", ":")))
+            if prefixes.setdefault(key, digest) != digest:
+                prefixes[key] = None
         masked_hashes.add(sha256_hex(mask_numbers(norm)))
 
     distinct_norm = len(norm_counts)
@@ -134,7 +159,12 @@ def inventory_stream(
         "frequency_histogram": {str(k): freq_hist[k] for k in sorted(freq_hist)},
         "shortfall_by_target": {str(t): max(0, t - upper_bound) for t in targets},
     }
-    return summary, set(norm_counts.keys())
+    if field_path == "messages:user":
+        summary["chat_context"] = {
+            "resolved_rows_with_prefix": prefixed_rows,
+            "normalized_prompts_with_varying_prefix": sum(v is None for v in prefixes.values()),
+        }
+    return summary, set(norm_counts), prefixes
 
 
 def parse_filter(raw: str) -> tuple[str, str]:
@@ -213,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--compare-field cannot be empty")
 
     with open_jsonl(args.input) as handle:
-        summary, primary_hashes = inventory_stream(
+        summary, primary_hashes, primary_prefixes = _inventory_stream(
             handle, field_path=args.field, filters=args.filters, targets=args.targets
         )
 
@@ -222,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
         field = args.compare_field or args.field
         filters = [] if args.compare_unfiltered else (args.compare_filter or args.filters)
         with open_jsonl(args.compare) as handle:
-            compare_summary, compare_hashes = inventory_stream(
+            compare_summary, compare_hashes, compare_prefixes = _inventory_stream(
                 handle, field_path=field, filters=filters, targets=args.targets
             )
         # Zero shared hashes can also mean that one schema yielded no usable text.
@@ -232,13 +262,19 @@ def main(argv: list[str] | None = None) -> int:
             coverage = "some_unresolved"
         else:
             coverage = "all_matching_prompts_resolved"
+        shared = primary_hashes & compare_hashes
         output["compare"] = {
             "input": str(args.compare),
             "field": field,
             "overlap_coverage": coverage,
             **compare_summary,
-            "overlap_exact_normalized": len(primary_hashes & compare_hashes),
+            "overlap_exact_normalized": len(shared),
         }
+        if args.field == field == "messages:user":
+            output["compare"]["overlap_with_varying_prefix"] = sum(
+                primary_prefixes[key] is None or primary_prefixes[key] != compare_prefixes[key]
+                for key in shared
+            )
 
     print(json.dumps(output, indent=2, sort_keys=True))
     return 0

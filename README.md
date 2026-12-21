@@ -29,6 +29,8 @@ python3 -m unittest discover -s tests -v
 
 The second file inherits the first file’s field and filters. Use `--compare-field` to read a different schema, `--compare-filter` to replace the inherited filters, or `--compare-unfiltered` to clear them. Check `compare.overlap_coverage` before interpreting zero matches. Only readable prompts in matching rows enter the comparison. Different wording can hide the same problem even when every row resolves.
 
+For `messages:user`, `chat_context` counts readable rows with earlier messages and normalized questions with different preceding messages. When both files use this field, `compare.overlap_with_varying_prefix` counts shared questions whose preceding messages vary within or across files. Check these before treating repeated questions as equivalent. For example, “Find the distance” can ask for metres in one conversation and kilometres in another. Prompt counts and overlap still use the first user text alone.
+
 ## Who did what
 
 Each piece of work has one lead author. Git history has the details.
