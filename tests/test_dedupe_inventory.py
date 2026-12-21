@@ -1,0 +1,111 @@
+"""Unit tests for tools/dedupe_inventory.py."""
+
+import gzip
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.dedupe_inventory import inventory_stream
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestDedupeInventory(unittest.TestCase):
+    def test_counts_duplicates_and_shortfalls(self):
+        rows = [json.dumps({"prompt": "What is H|psi>?"}) for _ in range(16)]
+        rows.append(json.dumps({"prompt": "What is   H|psi>?\n"}))
+        rows.append(json.dumps({"prompt": "Find energy for n=2"}))
+        rows.append(json.dumps({"prompt": "Find energy for n=3"}))
+        summary, hashes = inventory_stream(rows, field_path="prompt", targets=[2, 5])
+        self.assertEqual(summary["total_rows"], 19)
+        self.assertEqual(summary["matching_rows"], 19)
+        self.assertEqual(summary["distinct_exact"], 4)
+        self.assertEqual(summary["distinct_normalized_nfc"], 3)
+        self.assertEqual(summary["distinct_number_masked"], 2)
+        self.assertEqual(summary["duplicate_excess"], 16)
+        self.assertEqual(summary["frequency_histogram"], {"1": 2, "17": 1})
+        self.assertEqual(summary["shortfall_by_target"], {"2": 0, "5": 2})
+        self.assertEqual(len(hashes), 3)
+
+    def test_filters_and_messages_user_and_unresolved(self):
+        rows = [
+            json.dumps(
+                {
+                    "meta": {"subject": "Physics", "tags": ["Quantum Mechanics", "OpenQ"]},
+                    "messages": [{"role": "user", "content": "Compute E_0."}],
+                }
+            ),
+            json.dumps(
+                {
+                    "meta": {"subject": "Physics", "tags": ["Quantum Mechanics", "OpenQ"]},
+                    "messages": [{"role": "assistant", "content": "No user turn."}],
+                }
+            ),
+            json.dumps(
+                {
+                    "meta": {"subject": "Chemistry", "tags": ["OpenQ"]},
+                    "messages": [{"role": "user", "content": "Ignored row."}],
+                }
+            ),
+        ]
+        summary, _ = inventory_stream(
+            rows,
+            field_path="messages:user",
+            filters=[("meta.subject", "Physics"), ("meta.tags", "Quantum Mechanics")],
+            targets=[3],
+        )
+        self.assertEqual(summary["total_rows"], 3)
+        self.assertEqual(summary["matching_rows"], 2)
+        self.assertEqual(summary["unresolved_rows"], 1)
+        self.assertEqual(summary["distinct_normalized_nfc"], 1)
+        self.assertEqual(summary["upper_bound_distinct"], 2)
+        self.assertEqual(summary["shortfall_by_target"], {"3": 1})
+
+    def test_cli_gzip_and_cross_file_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p1 = Path(tmp) / "vendor.jsonl.gz"
+            p2 = Path(tmp) / "rqa.jsonl"
+            with gzip.open(p1, "wt", encoding="utf-8") as fh:
+                fh.write(json.dumps({"prompt": "Shared  prompt"}) + "\n")
+                fh.write(json.dumps({"prompt": "Vendor only"}) + "\n")
+            p2.write_text(
+                json.dumps({"prompt": "Shared prompt"})
+                + "\n"
+                + json.dumps({"prompt": "RQA only"})
+                + "\n",
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools" / "dedupe_inventory.py"),
+                    str(p1),
+                    "--compare",
+                    str(p2),
+                    "--targets",
+                    "2,10",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            data = json.loads(proc.stdout)
+            self.assertEqual(data["distinct_normalized_nfc"], 2)
+            self.assertEqual(data["compare"]["overlap_exact_normalized"], 1)
+            self.assertEqual(data["shortfall_by_target"], {"2": 0, "10": 8})
+
+    def test_qab_small_train_jsonl_has_1152_unique_prompts(self):
+        train_path = ROOT / "train.jsonl"
+        with train_path.open("r", encoding="utf-8") as fh:
+            summary, _ = inventory_stream(fh, field_path="prompt", targets=[432, 1152, 1728])
+        self.assertEqual(summary["total_rows"], 1152)
+        self.assertEqual(summary["distinct_normalized_nfc"], 1152)
+        self.assertEqual(summary["duplicate_excess"], 0)
+        self.assertEqual(summary["shortfall_by_target"], {"432": 0, "1152": 0, "1728": 576})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,6 +16,16 @@ harbor run -p tasks/control-pulses-04 -a oracle
 The [post-training study](results/03B.md) reports held-out results and costs. The [measurement audit](results/measurement-audit.md) examines what can be inferred from the training inputs alone.
 The [transfer study](results/xfer-001.md) tests whether training on some designs helps on designs the model did not train on.
 
+## Screen external control datasets for repeated prompts
+
+Multi-trace SFT datasets often save multiple solutions for the same question, so row counts can overstate unique problem counts. Use [tools/dedupe_inventory.py](tools/dedupe_inventory.py) (standard library only) to count distinct exact, whitespace-normalized NFC, and number-masked prompts, report duplicate frequency histograms, compute shortfalls against target sizes, and check cross-file overlap:
+
+```sh
+python3 tools/dedupe_inventory.py train.jsonl --targets 432,1728,6912
+python3 tools/dedupe_inventory.py vendor.jsonl.gz --field messages:user --compare rqa.jsonl.gz
+python3 -m unittest discover -s tests -v
+```
+
 ## Who did what
 
 Each piece of work has one lead author. Git history has the details.
