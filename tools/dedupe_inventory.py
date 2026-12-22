@@ -39,8 +39,11 @@ CARET_POWER = rf"\^\s*(?:\{{\s*{UNIT_EXPONENT}\s*\}}|\(\s*{UNIT_EXPONENT}\s*\)|{
 BARE_INTEGER = rf"{EXPONENT_SIGN}(?!{BARE_FRACTION})\d+(?!\d|\.\d)"
 INTEGER_POWER = rf"\^\s*(?:\{{{GROUPED_INTEGER}\}}|\({GROUPED_INTEGER}\)|{BARE_INTEGER})"
 POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{INTEGER_POWER})"
+# Braces should not turn the index in T_{1} into a measurement.
+# Keep the same distinction as T_1 versus T_2, including fractional labels.
+SUBSCRIPT = rf"_\s*\{{\s*{UNIT_EXPONENT}\s*\}}"
 NUMBER_RE = re.compile(
-    rf"(?P<power>{CARET_POWER})|"
+    rf"(?P<symbol>{CARET_POWER}|{SUBSCRIPT})|"
     r"(?<![A-Za-z0-9_])[+−-]?"
     rf"(?:(?:{DECIMAL}\s*(?:[×xX]|\\times)\s*)?{POWER_OF_TEN}|{DECIMAL}(?:[eE][+−-]?\d+)?)"
 )
@@ -130,7 +133,7 @@ def normalize_prompt(text: str) -> str:
 
 
 def mask_numbers(normalized: str) -> str:
-    return NUMBER_RE.sub(lambda match: match["power"] or "<NUM>", normalized)
+    return NUMBER_RE.sub(lambda match: match["symbol"] or "<NUM>", normalized)
 
 
 def sha256_hex(text: str) -> str:

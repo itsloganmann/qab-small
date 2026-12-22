@@ -575,6 +575,29 @@ class TestDedupeInventory(unittest.TestCase):
         result = self.compare(left, right, "--compare-templates")
         self.assertEqual(result["compare"]["overlap_number_masked"], 0)
 
+    def test_numeric_subscripts_identify_distinct_quantities(self):
+        for first, second in [
+            ("T_{1}", "T_{2}"),
+            (r"\mathrm{T}_{1}", r"\mathrm{T}_{2}"),
+            ("E_{1/2}", "E_{3/2}"),
+            (r"E_{\frac{1}{2}}", r"E_{\frac{3}{2}}"),
+            ("m_{- 1}", "m_{+ 1}"),
+            ("T_1", "T_2"),
+        ]:
+            with self.subTest(first=first, second=second):
+                prompts = [f"Fit {first} at 2 mT", f"Fit {first} at 3 mT", f"Fit {second} at 2 mT"]
+                summary, _ = inventory_stream(json.dumps({"prompt": p}) for p in prompts)
+                self.assertEqual(summary["distinct_normalized_nfc"], 3)
+                self.assertEqual(summary["distinct_number_masked"], 2)
+
+    def test_subscript_preserves_only_the_index(self):
+        out = self.compare(
+            [{"prompt": r"Measure T_{1} from {24} shots at 2e-4 T"}],
+            [{"prompt": r"Measure T_{1} from {48} shots at 7e-3 T"}],
+            "--compare-templates",
+        )
+        self.assertEqual(out["compare"]["overlap_only_after_number_masking"], 1)
+
     def test_mixed_exponent_notation(self):
         left = ["Wait 3.2e-5 s", "Read 1.3×10⁻⁵ V", "Power 10⁻⁴ W", "Area 8e-4 cm^2"]
         right = ["Wait 6 × 10⁻⁹ s", r"Read 2 \times 10^{-3} V", "Power 10^-3 W", "Area .7×10^3 cm^2"]
