@@ -29,13 +29,15 @@ DECIMAL = r"(?:\d+(?:\.\d+)?|\.\d+)"
 # Treat signed integer fractions inside TeX exponents as one unit power.
 # A fraction elsewhere in the prompt can still contain measured values.
 TEX_FRACTION = r"\\[dt]?frac\s*\{\s*[+−-]?\d+\s*\}\s*\{\s*\d+\s*\}"
-UNIT_EXPONENT = rf"(?:[+−-]\s*)?(?:{TEX_FRACTION}|\d+\s*/\s*\d+|{DECIMAL})"
+EXPONENT_SIGN = r"(?:[+−-]\s*)?"
+UNIT_EXPONENT = rf"{EXPONENT_SIGN}(?:{TEX_FRACTION}|\d+\s*/\s*\d+|{DECIMAL})"
 BARE_FRACTION = r"\d+/\d+(?!\d|\.\d)"
-BARE_EXPONENT = rf"[+−-]?(?:{BARE_FRACTION}|{DECIMAL})"
+BARE_EXPONENT = rf"{EXPONENT_SIGN}(?:{BARE_FRACTION}|{DECIMAL})"
 CARET_POWER = rf"\^\s*(?:\{{\s*{UNIT_EXPONENT}\s*\}}|\(\s*{UNIT_EXPONENT}\s*\)|{BARE_EXPONENT})"
 # Don't consume the numerator of a compact exponent such as 10^1/2.
-BARE_INTEGER = rf"[+−-]?(?!{BARE_FRACTION})\d+(?!\d|\.\d)"
-INTEGER_POWER = rf"\^\s*(?:\{{\s*[+−-]?\d+\s*\}}|\(\s*[+−-]?\d+\s*\)|{BARE_INTEGER})"
+BARE_INTEGER = rf"{EXPONENT_SIGN}(?!{BARE_FRACTION})\d+(?!\d|\.\d)"
+GROUPED_INTEGER = rf"\s*{EXPONENT_SIGN}\d+\s*"
+INTEGER_POWER = rf"\^\s*(?:\{{{GROUPED_INTEGER}\}}|\({GROUPED_INTEGER}\)|{BARE_INTEGER})"
 POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{INTEGER_POWER})"
 NUMBER_RE = re.compile(
     rf"(?P<power>{CARET_POWER})|"

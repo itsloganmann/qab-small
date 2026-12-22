@@ -644,6 +644,18 @@ class TestDedupeInventory(unittest.TestCase):
         result = self.compare(left, right, "--compare-templates")
         self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 2)
 
+    def test_spaces_after_signs_in_exponents(self):
+        left = [{"prompt": p} for p in ("Mass 2 × 10^(− 5) g", "Field 10^{+ 3} T",
+                                         "Time 4 x 10^- 2 s", "Unit 2 m^(− 2)",
+                                         "Power 10^(- 1/2)", "Root 10^− 1/2")]
+        right = [{"prompt": p} for p in ("Mass 2e-5 g", "Field 1000 T", "Time 0.04 s",
+                                          "Unit 4 m^(− 3)", "Power 10^(- 1/3)", "Root 10^− 1/3")]
+        for a, b, expected in ((left[:3], right[:3], 3), (left[3:], right[3:], 0)):
+            with self.subTest(expected=expected):
+                result = self.compare(a, b, "--compare-templates")
+                self.assertEqual(result["compare"]["overlap_exact_normalized"], 0)
+                self.assertEqual(result["compare"]["overlap_only_after_number_masking"], expected)
+
     def test_fractional_unit_powers_are_not_measurement_values(self):
         left = [{"prompt": q} for q in (
             "Toughness 3 MPa m^{1/2}", "Rate 8 s^{-1/2}",
