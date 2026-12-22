@@ -4,6 +4,7 @@ import json
 import runpy
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -77,3 +78,24 @@ class TrainingPackages(unittest.TestCase):
                 incomplete = answers.copy()
                 del incomplete[uid]
                 self.assertEqual(reward(incomplete, key), 0.0)
+
+    def test_submission_rejects_repeated_ids(self):
+        # A dict alone cannot represent duplicate fields. Exercise the JSON
+        # reader before scoring, including a wrong answer followed by a fix.
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "submission.json"
+            for name, rows in self.training.items():
+                with self.subTest(task=name):
+                    verifier = runpy.run_path(str(ROOT / "tasks" / name / "tests/verify.py"))
+                    key = {r["id"]: r["answer"] for r in rows}
+                    read = verifier["read_submission"]
+                    reward = verifier["reward"]
+                    valid = json.dumps(key)
+                    path.write_text(valid, encoding="utf-8")
+                    self.assertEqual(reward(read(path), key), 1.0)
+                    uid = rows[0]["id"]
+                    wrong = "A" if key[uid] != "A" else "B"
+                    for letter in (key[uid], wrong):
+                        duplicate = json.dumps({uid: letter})[:-1] + "," + valid[1:]
+                        path.write_text(duplicate, encoding="utf-8")
+                        self.assertEqual(reward(read(path), key), 0.0)
