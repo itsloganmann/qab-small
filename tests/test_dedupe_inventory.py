@@ -25,7 +25,7 @@ class TestDedupeInventory(unittest.TestCase):
                 "Answer in metres.Length 9?", "Before Answer in metres. Length 10?",
             )), encoding="utf-8")
             with gzip.open(right, "wt", encoding="utf-8") as out:
-                for q in ("Length 6?", "Answer in metres. Length 8?", "Length 9?",
+                for q in ("Length 6?", "Answer in metres.\tLength 8?", "Length 9?",
                           "Length 10?", "Answer in metres. Length 5?", "Length 7?", None):
                     out.write(json.dumps({"messages": [{"role": "user", "content": q}]}) + "\n")
             cmd = [sys.executable, str(ROOT / "tools/dedupe_inventory.py"), str(left),
