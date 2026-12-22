@@ -159,6 +159,11 @@ def _wrapped_bodies(
                 yield True, body
 
 
+def _varies(left: str | None, right: str | None) -> bool:
+    # None already means more than one value within that file, even on both sides.
+    return left is None or left != right
+
+
 def _inventory_stream(
     lines: Iterable[str],
     field_path: str,
@@ -264,6 +269,10 @@ def _inventory_stream(
         summary["ending_pairs"] = len(ending_bodies.intersection(norm_counts))
     if toolsets is not None:
         summary["normalized_prompts_with_varying_tools"] = sum(v is None for v in toolsets.values())
+        if field_path == "messages:user":
+            summary["chat_context"]["normalized_prompts_with_varying_prefix_or_tools"] = sum(
+                prefix is None or toolsets[key] is None for key, prefix in prefixes.items()
+            )
     if wrapped is not None:
         summary["wrapped_pairs"] = sum(v is None for v in wrapped.values())
     return summary, set(norm_counts), prefixes
@@ -435,14 +444,20 @@ def main(argv: list[str] | None = None) -> int:
             output["compare"]["overlap_only_after_number_masking"] = len(common - exact_templates)
         if primary_tools is not None and compare_tools is not None:
             output["compare"]["overlap_with_varying_tools"] = sum(
-                primary_tools[key] is None or primary_tools[key] != compare_tools[key]
+                _varies(primary_tools[key], compare_tools[key])
                 for key in shared
             )
         if args.field == field == "messages:user":
             output["compare"]["overlap_with_varying_prefix"] = sum(
-                primary_prefixes[key] is None or primary_prefixes[key] != compare_prefixes[key]
+                _varies(primary_prefixes[key], compare_prefixes[key])
                 for key in shared
             )
+            if primary_tools is not None and compare_tools is not None:
+                output["compare"]["overlap_with_varying_prefix_or_tools"] = sum(
+                    _varies(primary_prefixes[key], compare_prefixes[key])
+                    or _varies(primary_tools[key], compare_tools[key])
+                    for key in shared
+                )
 
     print(json.dumps(output, indent=2, sort_keys=True))
     return 0

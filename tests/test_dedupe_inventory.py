@@ -453,6 +453,45 @@ class TestDedupeInventory(unittest.TestCase):
         self.assertEqual(result["compare"]["overlap_with_varying_tools"], 1)
         self.assertNotIn("distance_helper", json.dumps(result))
 
+    def test_combined_context_counts_each_question_once(self):
+        def chat(q, prefix=False, tools=False):
+            guide = [{"role": "system", "content": "Use metres."}] if prefix else []
+            return {"messages": guide + [{"role": "user", "content": q}],
+                    "tools": [{"name": "convert"}] if tools else []}
+
+        plain = [chat(q) for q in ("both", "guide", "tools", "same")]
+        changed = [chat(" both ", True, True), chat("guide", True), chat("tools", tools=True)]
+        args = ("--field", "messages:user", "--check-tools")
+        within = "normalized_prompts_with_varying_prefix_or_tools"
+        across = "overlap_with_varying_prefix_or_tools"
+        combined = plain + changed + changed
+        for left, right in [(combined, plain), (plain, combined), (combined, combined)]:
+            result = self.compare(left, right, *args)
+            other = result["compare"]
+            self.assertEqual(result["chat_context"][within], 3 if left is combined else 0)
+            self.assertEqual(other["chat_context"][within], 3 if right is combined else 0)
+            self.assertEqual(other["overlap_with_varying_prefix"], 2)
+            self.assertEqual(other["overlap_with_varying_tools"], 2)
+            self.assertEqual(other[across], 3)
+            self.assertEqual(other["overlap_exact_normalized"], 4)
+
+        # All differences can also be between files, with no duplicates in either.
+        result = self.compare(plain, changed, *args)
+        self.assertEqual(result["chat_context"][within], 0)
+        self.assertEqual(result["compare"]["chat_context"][within], 0)
+        self.assertEqual(result["compare"][across], 3)
+
+    def test_combined_context_requires_tools_and_two_chat_fields_for_overlap(self):
+        chat = {"messages": [{"role": "user", "content": "Distance?"}]}
+        flat = {"prompt": "Distance?"}
+        old = self.compare([chat], [chat], "--field", "messages:user")
+        self.assertNotIn("normalized_prompts_with_varying_prefix_or_tools", old["chat_context"])
+        self.assertNotIn("overlap_with_varying_prefix_or_tools", old["compare"])
+        mixed = self.compare([flat], [chat], "--compare-field", "messages:user", "--check-tools")
+        self.assertNotIn("chat_context", mixed)
+        self.assertNotIn("overlap_with_varying_prefix_or_tools", mixed["compare"])
+        self.assertEqual(mixed["compare"]["overlap_with_varying_tools"], 0)
+
     def test_tools_group_once_per_prompt_with_resolved_matching_rows_only(self):
         bare = {"prompt": "Café", "keep": True}
         a = dict(bare, tools=[{"name": "a"}, {"name": "b"}])
