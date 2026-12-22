@@ -23,6 +23,17 @@ NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-
 WHITESPACE_RE = re.compile(r"\s+")
 
 
+class DuplicateKeyError(ValueError):
+    """An ambiguous JSON object could change either the prompt or its filters."""
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise DuplicateKeyError
+    return obj
+
+
 def open_jsonl(path: Path):
     if path.suffix == ".gz":
         return gzip.open(path, "rt", encoding="utf-8")
@@ -119,12 +130,16 @@ def _inventory_stream(
     norm_counts: Counter[str] = Counter()
     masked_hashes: set[str] = set()
 
-    for line in lines:
+    for line_number, line in enumerate(lines, 1):
         line = line.strip()
         if not line:
             continue
         total_rows += 1
-        record = json.loads(line)
+        try:
+            record = json.loads(line, object_pairs_hook=_unique_object)
+        except DuplicateKeyError:
+            name = getattr(lines, "name", "input")
+            raise DuplicateKeyError(f"duplicate JSON key on line {line_number} of {name}") from None
         if not isinstance(record, dict):
             # No fields to match. Without filters the row remains unresolved.
             record = {}
@@ -302,4 +317,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except DuplicateKeyError as exc:
+        sys.exit(str(exc))

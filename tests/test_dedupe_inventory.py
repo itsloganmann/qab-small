@@ -14,6 +14,39 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestDedupeInventory(unittest.TestCase):
+    def test_duplicate_object_members_cannot_change_the_sample(self):
+        for row in (
+            '{"prompt":"shared","prompt":"other"}',
+            '{"meta":{"topic":"included","topic":"excluded"},"prompt":"shared"}',
+            '{"messages":[{"role":"user","content":"shared","content":"other"}]}',
+            r'{"prompt":"shared","pr\u006fmpt":"other"}',
+        ):
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "duplicate JSON key on line 3"):
+                inventory_stream(['{"prompt":"shared"}', '', row], filters=[("meta.topic", "included")])
+
+    def test_duplicate_in_compressed_comparison_cannot_report_zero_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            primary = Path(tmp) / "train.jsonl"
+            other = Path(tmp) / "other.jsonl.gz"
+            primary.write_text('{"prompt":"shared"}\n', encoding="utf-8")
+            with gzip.open(other, "wt", encoding="utf-8") as handle:
+                handle.write('{"prompt":"shared","prompt":"private content"}\n')
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "tools/dedupe_inventory.py"), str(primary),
+                 "--compare", str(other)],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("duplicate JSON key on line 1", result.stderr)
+            self.assertNotIn("private content", result.stderr)
+
+    def test_repeated_fields_in_separate_messages_are_valid(self):
+        row = {"messages": [{"role": "user", "content": "shared"},
+                            {"role": "assistant", "content": "ok"}]}
+        summary, _ = inventory_stream([json.dumps(row)], field_path="messages:user")
+        self.assertEqual(summary["distinct_exact"], 1)
+
     def test_counts_duplicates_and_shortfalls(self):
         rows = [json.dumps({"prompt": "What is H|psi>?"}) for _ in range(16)]
         rows.append(json.dumps({"prompt": "What is   H|psi>?\n"}))

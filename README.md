@@ -27,6 +27,8 @@ python3 tools/dedupe_inventory.py train.jsonl --compare public.jsonl.gz --compar
 python3 -m unittest discover -s tests -v
 ```
 
+The tool stops on duplicate keys within a JSON object and reports the file and line. A repeated key could silently replace a prompt or change which rows match a filter.
+
 The second file inherits the first file’s field and filters. Use `--compare-field` to read a different schema, `--compare-filter` to replace the inherited filters, or `--compare-unfiltered` to clear them. Check `compare.overlap_coverage` before interpreting zero matches. Only readable prompts in matching rows enter the comparison. Different wording can hide the same problem even when every row resolves.
 
 Add `--compare-templates` to `--compare` to catch prompts such as “Scale 5” and “Scale 10”. `compare.overlap_number_masked` counts distinct templates shared after masking numbers. `compare.overlap_only_after_number_masking` counts the subset with no exact normalized prompt in common. Each template counts once, even if many values repeat. Review matches before excluding examples. Different problems can share a template, and paraphrases can still slip through.
