@@ -468,6 +468,21 @@ class TestDedupeInventory(unittest.TestCase):
                 result = self.compare([{"prompt": a}], [{"prompt": b}], "--compare-templates")
                 self.assertEqual(result["compare"]["overlap_number_masked"], 0)
 
+    def test_fractional_unit_powers_are_not_measurement_values(self):
+        left = [{"prompt": q} for q in (
+            "Toughness 3 MPa m^{1/2}", "Rate 8 s^{-1/2}",
+            "Size 8 m^{0.5}", "Time 1 s^0.2", "Factor 10^1.5",
+        )]
+        right = [{"prompt": q} for q in (
+            "Toughness 7 MPa m^{3/2}", "Rate 7 s^{-1/3}",
+            "Size 9 m^{1.5}", "Time 7 s^0.3", "Factor 10^1.6",
+        )]
+        result = self.compare(left, right, "--compare-templates")
+        self.assertEqual(result["compare"]["overlap_number_masked"], 0)
+        same_power = [{"prompt": "Toughness 4.3e-4 MPa m^{1/2}"}]
+        result = self.compare(left, same_power, "--compare-templates")
+        self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
+
     def test_comparison_options_require_a_second_file(self):
         for flags in [
             ["--compare-field", "messages:user"],

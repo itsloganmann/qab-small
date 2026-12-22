@@ -22,8 +22,12 @@ from typing import Iterable
 # Consume the whole scientific literal before masking its individual factors.
 # Keep other caret powers intact so that cm^2 and cm^3 stay distinguishable.
 DECIMAL = r"(?:\d+(?:\.\d+)?|\.\d+)"
-CARET_POWER = r"\^\s*(?:\{\s*[+−-]?\d+\s*\}|[+−-]?\d+)"
-POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{CARET_POWER})"
+# Fractional powers can encode physical dimensions, as in MPa m^{1/2}.
+# Only integer powers of ten are part of scientific notation.
+UNIT_EXPONENT = rf"(?:\d+\s*/\s*\d+|{DECIMAL})"
+CARET_POWER = rf"\^\s*(?:\{{\s*[+−-]?{UNIT_EXPONENT}\s*\}}|[+−-]?{DECIMAL})"
+INTEGER_POWER = r"\^\s*(?:\{\s*[+−-]?\d+\s*\}|[+−-]?\d+(?!\d|\.\d))"
+POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{INTEGER_POWER})"
 NUMBER_RE = re.compile(
     rf"(?P<power>{CARET_POWER})|"
     r"(?<![A-Za-z0-9_])[+−-]?"
