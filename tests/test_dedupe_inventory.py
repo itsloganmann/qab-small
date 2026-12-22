@@ -14,6 +14,43 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestDedupeInventory(unittest.TestCase):
+    def test_preamble_check_preserves_counts_and_reports_hidden_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prefix, left, right = (root / name for name in ("guide.txt", "left.jsonl", "right.jsonl.gz"))
+            prefix.write_text("Answer in\nmetres.\n", encoding="utf-8")
+            left.write_text("".join(json.dumps({"prompt": question}) + "\n" for question in (
+                "Length 5?", "Answer in metres. Length 5?", "Answer in metres. Length 5?",
+                "Answer in metres.\nLength 6?", "Length 8?", "Answer in metres.",
+                "Answer in metres.Length 9?", "Before Answer in metres. Length 10?",
+            )), encoding="utf-8")
+            with gzip.open(right, "wt", encoding="utf-8") as out:
+                for q in ("Length 6?", "Answer in metres. Length 8?", "Length 9?",
+                          "Length 10?", "Answer in metres. Length 5?", "Length 7?", None):
+                    out.write(json.dumps({"messages": [{"role": "user", "content": q}]}) + "\n")
+            cmd = [sys.executable, str(ROOT / "tools/dedupe_inventory.py"), str(left),
+                   "--compare", str(right), "--compare-field", "messages:user", "--compare-templates"]
+            old = json.loads(subprocess.check_output(cmd, text=True))
+            self.assertEqual(old["compare"]["overlap_exact_normalized"], 1)
+            output = subprocess.check_output(cmd + ["--check-preamble", str(prefix)], text=True)
+            self.assertNotIn("metres", output)
+            got = json.loads(output)
+            self.assertEqual(got.pop("preamble_pairs"), 1)
+            self.assertEqual(got["compare"].pop("preamble_pairs"), 0)
+            self.assertEqual(got["compare"].pop("overlap_across_preamble"), 3)
+            self.assertEqual(got, old)
+            single = json.loads(subprocess.check_output(cmd[:3] + ["--check-preamble", str(prefix)]))
+            self.assertEqual(single["preamble_pairs"], 1)
+
+    def test_preamble_cannot_be_blank(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "empty"
+            path.write_text(" \n\t", encoding="utf-8")
+            run = subprocess.run([sys.executable, str(ROOT / "tools/dedupe_inventory.py"),
+                                  str(path), "--check-preamble", str(path)], capture_output=True)
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn(b"preamble must contain text", run.stderr)
+
     def test_duplicate_object_members_cannot_change_the_sample(self):
         for row in (
             '{"prompt":"shared","prompt":"other"}',

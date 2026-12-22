@@ -126,6 +126,8 @@ def _inventory_stream(
     targets: list[int] | None,
     *,
     templates: dict[str, str] | None = None,
+    preamble: str | None = None,
+    bodies: set[str] | None = None,
 ) -> tuple[dict, set[str], dict[str, str | None]]:
     # Keep one digest per question. None means at least two prefixes occurred.
     prefixes: dict[str, str | None] = {}
@@ -162,6 +164,10 @@ def _inventory_stream(
         exact_hashes.add(sha256_hex(prompt))
         norm = normalize_prompt(prompt)
         key = sha256_hex(norm)
+        # Count a possible duplicate only when the entire body also occurs
+        # as a question. Never replace the prompt used for ordinary counts.
+        if preamble and bodies is not None and norm.startswith(preamble + " "):
+            bodies.add(sha256_hex(norm[len(preamble) + 1:]))
         norm_counts[key] += 1
         if field_path == "messages:user":
             prefixed_rows += bool(prefix)
@@ -193,6 +199,8 @@ def _inventory_stream(
             "resolved_rows_with_prefix": prefixed_rows,
             "normalized_prompts_with_varying_prefix": sum(v is None for v in prefixes.values()),
         }
+    if bodies is not None:
+        summary["preamble_pairs"] = len(bodies.intersection(norm_counts))
     return summary, set(norm_counts), prefixes
 
 
@@ -256,6 +264,10 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Also count shared prompts after masking numbers (requires --compare)",
     )
+    parser.add_argument(
+        "--check-preamble", type=Path,
+        help="Flag questions repeated with and without a known instruction (UTF-8 text file)",
+    )
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--compare-filter",
@@ -277,11 +289,22 @@ def main(argv: list[str] | None = None) -> int:
     if args.compare_field is not None and not args.compare_field.strip():
         parser.error("--compare-field cannot be empty")
 
+    preamble = None
+    if args.check_preamble is not None:
+        try:
+            preamble = normalize_prompt(args.check_preamble.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError):
+            parser.error("cannot read preamble as UTF-8 text")
+        if not preamble:
+            parser.error("preamble must contain text")
+    primary_bodies = set() if preamble else None
+    compare_bodies = set() if preamble else None
     primary_templates: dict[str, str] = {}
     compare_templates: dict[str, str] = {}
     with open_jsonl(args.input) as handle:
         summary, primary_hashes, primary_prefixes = _inventory_stream(
             handle, field_path=args.field, filters=args.filters, targets=args.targets,
+            preamble=preamble, bodies=primary_bodies,
             templates=primary_templates if args.compare_templates else None,
         )
 
@@ -292,6 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         with open_jsonl(args.compare) as handle:
             compare_summary, compare_hashes, compare_prefixes = _inventory_stream(
                 handle, field_path=field, filters=filters, targets=args.targets,
+                preamble=preamble, bodies=compare_bodies,
                 templates=compare_templates if args.compare_templates else None,
             )
         # Zero shared hashes can also mean that one schema yielded no usable text.
@@ -309,6 +333,9 @@ def main(argv: list[str] | None = None) -> int:
             **compare_summary,
             "overlap_exact_normalized": len(shared),
         }
+        if primary_bodies is not None and compare_bodies is not None:
+            pairs = (primary_bodies & compare_hashes) | (compare_bodies & primary_hashes)
+            output["compare"]["overlap_across_preamble"] = len(pairs)
         if args.compare_templates:
             common = set(primary_templates.values()).intersection(compare_templates.values())
             # Multiple exact matches can belong to a single shared template.
