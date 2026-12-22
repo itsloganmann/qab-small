@@ -435,6 +435,38 @@ class TestDedupeInventory(unittest.TestCase):
             out = self.compare(left, right, "--field", "messages:user")
             self.assertEqual(out["compare"]["overlap_with_varying_prefix"], 1)
 
+    def test_tools_distinguish_identical_chats_without_changing_prefix_counts(self):
+        def chat(tools, answer="1"):
+            return {"messages": [{"role": "user", "content": "Distance?"},
+                                 {"role": "assistant", "content": answer}], "tools": tools}
+
+        first = chat([{"type": "function", "name": "distance_helper"}])
+        second = chat([{"name": "distance_helper", "type": "function"}], "2")
+        args = ("--field", "messages:user")
+        old = self.compare([first], [chat([])], *args)
+        self.assertNotIn("normalized_prompts_with_varying_tools", old)
+        self.assertNotIn("overlap_with_varying_tools", old["compare"])
+        result = self.compare([first, second], [chat([])], *args, "--check-tools")
+        self.assertEqual(result["normalized_prompts_with_varying_tools"], 0)
+        self.assertEqual(result["compare"]["overlap_exact_normalized"], 1)
+        self.assertEqual(result["compare"]["overlap_with_varying_prefix"], 0)
+        self.assertEqual(result["compare"]["overlap_with_varying_tools"], 1)
+        self.assertNotIn("distance_helper", json.dumps(result))
+
+    def test_tools_group_once_per_prompt_with_resolved_matching_rows_only(self):
+        bare = {"prompt": "Café", "keep": True}
+        a = dict(bare, tools=[{"name": "a"}, {"name": "b"}])
+        b = dict(bare, prompt=" Cafe\u0301 ", tools=list(reversed(a["tools"])))
+        extra = [dict(bare, prompt="Other"), dict(a, prompt="Other")]
+        left = [bare, dict(bare, tools=None), dict(bare, tools=[]),
+                dict(a, keep=False), dict(a, prompt=" ")]
+        for x, y in [(left, [a, b, b] + extra), ([a, b, b] + extra, left)]:
+            report = self.compare(x, y, "--filter", "keep=True", "--check-tools")
+            self.assertEqual(report["compare"]["overlap_with_varying_tools"], 1)
+            counts = [part["normalized_prompts_with_varying_tools"]
+                      for part in (report, report["compare"])]
+            self.assertEqual(counts, [0, 2] if x is left else [2, 0])
+
     def test_comparison_filters_inherit_replace_or_clear(self):
         left = [{"subject": "Physics", "prompt": "X"}, {"subject": "Other", "prompt": "Y"}]
         right = [

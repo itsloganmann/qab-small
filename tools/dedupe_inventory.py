@@ -166,6 +166,7 @@ def _inventory_stream(
     targets: list[int] | None,
     *,
     templates: dict[str, str] | None = None,
+    toolsets: dict[str, str | None] | None = None,
     preambles: tuple[str, ...] = (),
     bodies: set[str] | None = None,
     endings: tuple[str, ...] = (),
@@ -219,6 +220,14 @@ def _inventory_stream(
                 if wrapped is not None and wrapped.setdefault(body_key, key) != key:
                     wrapped[body_key] = None
         norm_counts[key] += 1
+        if toolsets is not None:
+            tools = record.get("tools")
+            if tools is None:
+                tools = []
+            schema = sha256_hex(json.dumps(tools, sort_keys=True, separators=(",", ":")))
+            # Keep one digest per question, or None once two declarations differ.
+            if toolsets.setdefault(key, schema) != schema:
+                toolsets[key] = None
         if field_path == "messages:user":
             prefixed_rows += bool(prefix)
             digest = sha256_hex(json.dumps(prefix, sort_keys=True, separators=(",", ":")))
@@ -253,6 +262,8 @@ def _inventory_stream(
         summary["preamble_pairs"] = len(bodies.intersection(norm_counts))
     if ending_bodies is not None:
         summary["ending_pairs"] = len(ending_bodies.intersection(norm_counts))
+    if toolsets is not None:
+        summary["normalized_prompts_with_varying_tools"] = sum(v is None for v in toolsets.values())
     if wrapped is not None:
         summary["wrapped_pairs"] = sum(v is None for v in wrapped.values())
     return summary, set(norm_counts), prefixes
@@ -319,6 +330,10 @@ def main(argv: list[str] | None = None) -> int:
         help="Also count shared prompts after masking numbers (requires --compare)",
     )
     parser.add_argument(
+        "--check-tools", action="store_true",
+        help="Count repeated questions with different top-level tools declarations",
+    )
+    parser.add_argument(
         "--check-preamble", type=Path, action="append", default=[],
         help="Flag questions repeated with and without an instruction (one UTF-8 file per flag, repeatable)",
     )
@@ -363,12 +378,15 @@ def main(argv: list[str] | None = None) -> int:
     compare_bodies = set() if preambles else None
     primary_templates: dict[str, str] = {}
     compare_templates: dict[str, str] = {}
+    primary_tools = {} if args.check_tools else None
+    compare_tools = {} if args.check_tools else None
     with open_jsonl(args.input) as handle:
         summary, primary_hashes, primary_prefixes = _inventory_stream(
             handle, field_path=args.field, filters=args.filters, targets=args.targets,
             preambles=preambles, bodies=primary_bodies,
             endings=endings, ending_bodies=primary_endings, wrapped=primary_wrapped,
             templates=primary_templates if args.compare_templates else None,
+            toolsets=primary_tools,
         )
 
     output = {"input": str(args.input), "field": args.field, **summary}
@@ -381,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:
                 preambles=preambles, bodies=compare_bodies,
                 endings=endings, ending_bodies=compare_endings, wrapped=compare_wrapped,
                 templates=compare_templates if args.compare_templates else None,
+                toolsets=compare_tools,
             )
         # Zero shared hashes can also mean that one schema yielded no usable text.
         if not primary_hashes or not compare_hashes:
@@ -414,6 +433,11 @@ def main(argv: list[str] | None = None) -> int:
             exact_templates = {primary_templates[key] for key in shared}
             output["compare"]["overlap_number_masked"] = len(common)
             output["compare"]["overlap_only_after_number_masking"] = len(common - exact_templates)
+        if primary_tools is not None and compare_tools is not None:
+            output["compare"]["overlap_with_varying_tools"] = sum(
+                primary_tools[key] is None or primary_tools[key] != compare_tools[key]
+                for key in shared
+            )
         if args.field == field == "messages:user":
             output["compare"]["overlap_with_varying_prefix"] = sum(
                 primary_prefixes[key] is None or primary_prefixes[key] != compare_prefixes[key]

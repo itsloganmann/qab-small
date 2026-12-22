@@ -41,6 +41,8 @@ If both copies have instructions, add `--check-wrapped` to the preamble or endin
 
 For `messages:user`, `chat_context` counts readable rows with earlier messages and normalized questions with different preceding messages. When both files use this field, `compare.overlap_with_varying_prefix` counts shared questions whose preceding messages vary within or across files. Check these before treating repeated questions as equivalent. For example, “Find the distance” can ask for metres in one conversation and kilometres in another. Prompt counts and overlap still use the first user text alone.
 
+Use `--check-tools` when copies of the same question could offer different tools. For example, one copy might declare a calculator. Each file’s `normalized_prompts_with_varying_tools` counts distinct questions with different top-level `tools` values. With `--compare`, `compare.overlap_with_varying_tools` counts shared questions with any such difference within or across files. Missing, null and empty lists are equivalent. Object key order is ignored, list order is preserved. Only resolved prompts that pass the filters count. A declaration alone cannot establish that a tool ran or was available.
+
 ## Who did what
 
 Each piece of work has one lead author. Git history has the details.
