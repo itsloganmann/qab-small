@@ -119,6 +119,25 @@ def inventory_stream(
     return summary, hashes
 
 
+def _instructions(parser: argparse.ArgumentParser, paths: list[Path], label: str) -> tuple[str, ...]:
+    guides = set()
+    for path in paths:
+        try:
+            guide = normalize_prompt(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError):
+            parser.error(f"cannot read {label} as UTF-8 text")
+        if not guide:
+            parser.error(f"{label} must contain text")
+        guides.add(guide)
+    return tuple(guides)
+
+
+def _without_preamble(text: str, preambles: tuple[str, ...]) -> Iterable[str]:
+    for preamble in preambles:
+        if text.startswith(preamble + " "):
+            yield text[len(preamble) + 1:]
+
+
 def _inventory_stream(
     lines: Iterable[str],
     field_path: str,
@@ -128,6 +147,8 @@ def _inventory_stream(
     templates: dict[str, str] | None = None,
     preambles: tuple[str, ...] = (),
     bodies: set[str] | None = None,
+    endings: tuple[str, ...] = (),
+    ending_bodies: set[str] | None = None,
 ) -> tuple[dict, set[str], dict[str, str | None]]:
     # Keep one digest per question. None means at least two prefixes occurred.
     prefixes: dict[str, str | None] = {}
@@ -167,9 +188,13 @@ def _inventory_stream(
         # Count a possible duplicate only when the entire body also occurs
         # as a question. Never replace the prompt used for ordinary counts.
         if bodies is not None:
-            for preamble in preambles:
-                if norm.startswith(preamble + " "):
-                    bodies.add(sha256_hex(norm[len(preamble) + 1:]))
+            bodies.update(map(sha256_hex, _without_preamble(norm, preambles)))
+        if ending_bodies is not None:
+            for ending in endings:
+                if norm.endswith(" " + ending):
+                    stem = norm[:-(len(ending) + 1)]
+                    ending_bodies.add(sha256_hex(stem))
+                    ending_bodies.update(map(sha256_hex, _without_preamble(stem, preambles)))
         norm_counts[key] += 1
         if field_path == "messages:user":
             prefixed_rows += bool(prefix)
@@ -203,6 +228,8 @@ def _inventory_stream(
         }
     if bodies is not None:
         summary["preamble_pairs"] = len(bodies.intersection(norm_counts))
+    if ending_bodies is not None:
+        summary["ending_pairs"] = len(ending_bodies.intersection(norm_counts))
     return summary, set(norm_counts), prefixes
 
 
@@ -270,6 +297,10 @@ def main(argv: list[str] | None = None) -> int:
         "--check-preamble", type=Path, action="append", default=[],
         help="Flag questions repeated with and without an instruction (one UTF-8 file per flag, repeatable)",
     )
+    parser.add_argument(
+        "--check-ending", type=Path, action="append", default=[],
+        help="Match a final instruction and optionally a supplied preamble (one UTF-8 file per flag, repeatable)",
+    )
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--compare-filter",
@@ -291,16 +322,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.compare_field is not None and not args.compare_field.strip():
         parser.error("--compare-field cannot be empty")
 
-    guides = set()
-    for path in args.check_preamble:
-        try:
-            preamble = normalize_prompt(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError):
-            parser.error("cannot read preamble as UTF-8 text")
-        if not preamble:
-            parser.error("preamble must contain text")
-        guides.add(preamble)
-    preambles = tuple(guides)
+    preambles = _instructions(parser, args.check_preamble, "preamble")
+    endings = _instructions(parser, args.check_ending, "ending")
+    primary_endings = set() if endings else None
+    compare_endings = set() if endings else None
     primary_bodies = set() if preambles else None
     compare_bodies = set() if preambles else None
     primary_templates: dict[str, str] = {}
@@ -309,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
         summary, primary_hashes, primary_prefixes = _inventory_stream(
             handle, field_path=args.field, filters=args.filters, targets=args.targets,
             preambles=preambles, bodies=primary_bodies,
+            endings=endings, ending_bodies=primary_endings,
             templates=primary_templates if args.compare_templates else None,
         )
 
@@ -320,6 +346,7 @@ def main(argv: list[str] | None = None) -> int:
             compare_summary, compare_hashes, compare_prefixes = _inventory_stream(
                 handle, field_path=field, filters=filters, targets=args.targets,
                 preambles=preambles, bodies=compare_bodies,
+                endings=endings, ending_bodies=compare_endings,
                 templates=compare_templates if args.compare_templates else None,
             )
         # Zero shared hashes can also mean that one schema yielded no usable text.
@@ -340,6 +367,9 @@ def main(argv: list[str] | None = None) -> int:
         if primary_bodies is not None and compare_bodies is not None:
             pairs = (primary_bodies & compare_hashes) | (compare_bodies & primary_hashes)
             output["compare"]["overlap_across_preamble"] = len(pairs)
+        if primary_endings is not None and compare_endings is not None:
+            pairs = (primary_endings & compare_hashes) | (compare_endings & primary_hashes)
+            output["compare"]["overlap_across_ending"] = len(pairs)
         if args.compare_templates:
             common = set(primary_templates.values()).intersection(compare_templates.values())
             # Multiple exact matches can belong to a single shared template.

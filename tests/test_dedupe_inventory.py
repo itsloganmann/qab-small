@@ -71,6 +71,42 @@ class TestDedupeInventory(unittest.TestCase):
             self.assertEqual(run.returncode, 2)
             self.assertIn(b"preamble must contain text", run.stderr)
 
+    def test_ending_alone_or_with_preamble_is_checked_in_both_directions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            left, right = root / "a", root / "b"
+            for path, prompts in (
+                (left, ["A", "A In SI.", "Start. A Round.", "B", "C In SI.", "Start. D Round.",
+                        "E", "F", "G", "Start.", "Start. In SI.", "H", "H In SI. Round."]),
+                (right, ["A Round.", "Start. B In SI.", "C", "D", "D Round.",
+                         "EIn SI.", "F In SI. later", "G In SI.!", "H"]),
+            ):
+                path.write_text("".join(json.dumps({"prompt": s}) + "\n" for s in prompts),
+                                encoding="utf-8")
+            start, first, second = root / "start", root / "first", root / "second"
+            start.write_text("Start.", encoding="utf-8")
+            first.write_text("In\n SI. ", encoding="utf-8")
+            second.write_text("Round.", encoding="utf-8")
+            base = [sys.executable, str(ROOT / "tools/dedupe_inventory.py"), str(left)]
+            cmd = base + ["--compare", str(right)]
+            prefix = ["--check-preamble", str(start)]
+            ends = ["--check-ending", str(first), "--check-ending", str(second)]
+            plain = json.loads(subprocess.check_output(cmd + ends))
+            self.assertEqual(plain["compare"]["overlap_across_ending"], 2)  # A and C
+            got = json.loads(subprocess.check_output(cmd + prefix + ends + ends))
+            self.assertEqual(got.pop("ending_pairs"), 2)  # A and Start.
+            self.assertEqual(got["compare"].pop("ending_pairs"), 1)  # D
+            self.assertEqual(got["compare"].pop("overlap_across_ending"), 4)  # A, B, C, D
+            self.assertEqual(got, json.loads(subprocess.check_output(cmd + prefix)))
+            single = json.loads(subprocess.check_output(base + ends))
+            self.assertEqual(single["ending_pairs"], 2)
+            self.assertNotIn("preamble_pairs", single)
+            for invalid in (b"", b" \n", b"\xff"):
+                first.write_bytes(invalid)
+                run = subprocess.run(base + ends, capture_output=True)
+                self.assertEqual(run.returncode, 2)
+                self.assertIn(b"ending", run.stderr)
+
     def test_preamble_cannot_be_blank(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "empty"
