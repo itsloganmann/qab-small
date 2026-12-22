@@ -612,6 +612,26 @@ class TestDedupeInventory(unittest.TestCase):
                 result = self.compare(left, right, "--compare-templates")
                 self.assertEqual(result["compare"]["overlap_number_masked"], 0)
 
+    def test_compact_fraction_is_not_an_integer_power_of_ten(self):
+        for form in ("10^1/{}", "2 × 10^−1/{}", "10 ^ +12/{}"):
+            with self.subTest(form=form):
+                result = self.compare(
+                    [{"prompt": "Scale " + form.format(2)}],
+                    [{"prompt": "Scale " + form.format(3)}],
+                    "--compare-templates",
+                )
+                self.assertEqual(result["compare"]["overlap_number_masked"], 0)
+
+    def test_division_after_integer_power_of_ten(self):
+        for form in ("10^{} / {}", "10^{{{}}}/{}", "10^{}/{}.5"):
+            with self.subTest(form=form):
+                result = self.compare(
+                    [{"prompt": "Scale " + form.format(2, 3)}],
+                    [{"prompt": "Scale " + form.format(4, 5)}],
+                    "--compare-templates",
+                )
+                self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
+
     def test_separate_divisor_remains_a_measured_value(self):
         result = self.compare(
             [{"prompt": "Divide 2 m^2 / 3"}], [{"prompt": "Divide 6 m^2 / 7"}],

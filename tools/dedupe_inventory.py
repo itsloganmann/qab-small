@@ -27,9 +27,12 @@ DECIMAL = r"(?:\d+(?:\.\d+)?|\.\d+)"
 # For bare powers only a compact slash belongs to the exponent.
 # In "m^2 / 3" the separate divisor is still a measured value.
 UNIT_EXPONENT = rf"[+−-]?(?:\d+\s*/\s*\d+|{DECIMAL})"
-BARE_EXPONENT = rf"[+−-]?(?:\d+/\d+(?!\d|\.\d)|{DECIMAL})"
+BARE_FRACTION = r"\d+/\d+(?!\d|\.\d)"
+BARE_EXPONENT = rf"[+−-]?(?:{BARE_FRACTION}|{DECIMAL})"
 CARET_POWER = rf"\^\s*(?:\{{\s*{UNIT_EXPONENT}\s*\}}|\(\s*{UNIT_EXPONENT}\s*\)|{BARE_EXPONENT})"
-INTEGER_POWER = r"\^\s*(?:\{\s*[+−-]?\d+\s*\}|[+−-]?\d+(?!\d|\.\d))"
+# Don't consume the numerator of a compact exponent such as 10^1/2.
+BARE_INTEGER = rf"[+−-]?(?!{BARE_FRACTION})\d+(?!\d|\.\d)"
+INTEGER_POWER = rf"\^\s*(?:\{{\s*[+−-]?\d+\s*\}}|{BARE_INTEGER})"
 POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{INTEGER_POWER})"
 NUMBER_RE = re.compile(
     rf"(?P<power>{CARET_POWER})|"
