@@ -34,7 +34,7 @@ POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{INTEGER_POWER
 NUMBER_RE = re.compile(
     rf"(?P<power>{CARET_POWER})|"
     r"(?<![A-Za-z0-9_])[+−-]?"
-    rf"(?:(?:{DECIMAL}\s*(?:×|\\times)\s*)?{POWER_OF_TEN}|{DECIMAL}(?:[eE][+−-]?\d+)?)"
+    rf"(?:(?:{DECIMAL}\s*(?:[×xX]|\\times)\s*)?{POWER_OF_TEN}|{DECIMAL}(?:[eE][+−-]?\d+)?)"
 )
 WHITESPACE_RE = re.compile(r"\s+")
 

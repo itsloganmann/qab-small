@@ -477,6 +477,23 @@ class TestDedupeInventory(unittest.TestCase):
                 self.assertEqual(result["compare"]["overlap_exact_normalized"], 0)
                 self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
 
+    def test_ascii_multiplier_requires_a_power_of_ten(self):
+        for value in ["1.2 x 10^{-6}", "3X10⁻²", "4 x 10 ^ −8"]:
+            with self.subTest(value=value):
+                result = self.compare(
+                    [{"prompt": f"Measure {value} m^2"}],
+                    [{"prompt": "Measure 5e-5 m^2"}], "--compare-templates",
+                )
+                self.assertEqual(result["compare"]["overlap_exact_normalized"], 0)
+                self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
+        for expression in ["2 x 10", "2 x 12^3", "2 x 10^z", "x 10^-4", "1 x 10^0.5"]:
+            with self.subTest(expression=expression):
+                result = self.compare(
+                    [{"prompt": f"Measure {expression} m^2"}],
+                    [{"prompt": "Measure 5e-5 m^2"}], "--compare-templates",
+                )
+                self.assertEqual(result["compare"]["overlap_number_masked"], 0)
+
     def test_space_before_scientific_caret(self):
         for value in ["2 × 10 ^ 5", r"2 \times 10 ^ {-5}", "10 ^ −2"]:
             with self.subTest(value=value):
