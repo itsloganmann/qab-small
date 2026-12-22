@@ -625,6 +625,25 @@ class TestDedupeInventory(unittest.TestCase):
                 result = self.compare([{"prompt": a}], [{"prompt": b}], "--compare-templates")
                 self.assertEqual(result["compare"]["overlap_number_masked"], 0)
 
+    def test_tex_fractional_exponents_preserve_units(self):
+        for power in (r"m^{\frac{1}{2}}", r"s^{-\tfrac{1}{2}}", r"m^{\dfrac{-1}{2}}"):
+            with self.subTest(power=power):
+                left = [{"prompt": "Use 3 " + power}]
+                right = [{"prompt": "Use 7 " + power.replace("{2}", "{3}")}]
+                result = self.compare(left, right, "--compare-templates")
+                self.assertEqual(result["compare"]["overlap_number_masked"], 0)
+                right = [{"prompt": "Use 7 " + power}]
+                result = self.compare(left, right, "--compare-templates")
+                self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
+
+    def test_parenthesized_power_of_ten_masks_only_integer_exponents(self):
+        left = [{"prompt": p} for p in ("Mass 2 × 10^(−5) g", "Field 10^( 3 ) T",
+                                         "Unit 2 m^(2)", "Power 10^(1/2)")]
+        right = [{"prompt": p} for p in ("Mass 3e-7 g", "Field 500 T",
+                                          "Unit 2 m^(3)", "Power 10^(1/3)")]
+        result = self.compare(left, right, "--compare-templates")
+        self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 2)
+
     def test_fractional_unit_powers_are_not_measurement_values(self):
         left = [{"prompt": q} for q in (
             "Toughness 3 MPa m^{1/2}", "Rate 8 s^{-1/2}",
