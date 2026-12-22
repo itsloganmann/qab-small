@@ -39,13 +39,14 @@ CARET_POWER = rf"\^\s*(?:\{{\s*{UNIT_EXPONENT}\s*\}}|\(\s*{UNIT_EXPONENT}\s*\)|{
 BARE_INTEGER = rf"{EXPONENT_SIGN}(?!{BARE_FRACTION})\d+(?!\d|\.\d)"
 INTEGER_POWER = rf"\^\s*(?:\{{{GROUPED_INTEGER}\}}|\({GROUPED_INTEGER}\)|{BARE_INTEGER})"
 POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{INTEGER_POWER})"
-# Braces should not turn the index in T_{1} into a measurement.
-# Keep the same distinction as T_1 versus T_2, including fractional labels.
-SUBSCRIPT = rf"_\s*\{{\s*{UNIT_EXPONENT}\s*\}}"
+SCIENTIFIC = rf"(?:{DECIMAL}\s*(?:[×xX]|\\times)\s*)?{POWER_OF_TEN}|{DECIMAL}[eE][+−-]?\d+"
+# A numeric subscript identifies a quantity, even if the label itself is a
+# scientific literal. Consume the whole index before masking measurements.
+INDEX = rf"(?:{UNIT_EXPONENT}|{EXPONENT_SIGN}(?:{SCIENTIFIC}|{DECIMAL}\s*{CARET_POWER}))"
+SUBSCRIPT = rf"_\s*\{{\s*{INDEX}\s*\}}"
 NUMBER_RE = re.compile(
     rf"(?P<symbol>{CARET_POWER}|{SUBSCRIPT})|"
-    r"(?<![A-Za-z0-9_])[+−-]?"
-    rf"(?:(?:{DECIMAL}\s*(?:[×xX]|\\times)\s*)?{POWER_OF_TEN}|{DECIMAL}(?:[eE][+−-]?\d+)?)"
+    rf"(?<![A-Za-z0-9_])[+−-]?(?:{SCIENTIFIC}|{DECIMAL})"
 )
 WHITESPACE_RE = re.compile(r"\s+")
 

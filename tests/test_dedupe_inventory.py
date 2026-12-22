@@ -583,6 +583,13 @@ class TestDedupeInventory(unittest.TestCase):
             (r"E_{\frac{1}{2}}", r"E_{\frac{3}{2}}"),
             ("m_{- 1}", "m_{+ 1}"),
             ("T_1", "T_2"),
+            ("T_{10^{-3}}", "T_{10^{-4}}"),
+            ("T_{10^(− 3)}", "T_{10^(− 4)}"),
+            ("T_{10⁻³}", "T_{10⁻⁴}"),
+            ("T_{1e-3}", "T_{1e-4}"),
+            (r"T_{1.2 \times 10^{-3}}", r"T_{1.3 \times 10^{-3}}"),
+            ("T_{-2×10⁻³}", "T_{-2×10⁻⁴}"),
+            ("T_{2^{3}}", "T_{3^{3}}"),
         ]:
             with self.subTest(first=first, second=second):
                 prompts = [f"Fit {first} at 2 mT", f"Fit {first} at 3 mT", f"Fit {second} at 2 mT"]
