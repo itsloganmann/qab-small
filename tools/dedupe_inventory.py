@@ -24,8 +24,11 @@ from typing import Iterable
 DECIMAL = r"(?:\d+(?:\.\d+)?|\.\d+)"
 # Fractional powers can encode physical dimensions, as in MPa m^{1/2}.
 # Only integer powers of ten are part of scientific notation.
-UNIT_EXPONENT = rf"(?:\d+\s*/\s*\d+|{DECIMAL})"
-CARET_POWER = rf"\^\s*(?:\{{\s*[+−-]?{UNIT_EXPONENT}\s*\}}|[+−-]?{DECIMAL})"
+# For bare powers only a compact slash belongs to the exponent.
+# In "m^2 / 3" the separate divisor is still a measured value.
+UNIT_EXPONENT = rf"[+−-]?(?:\d+\s*/\s*\d+|{DECIMAL})"
+BARE_EXPONENT = rf"[+−-]?(?:\d+/\d+(?!\d|\.\d)|{DECIMAL})"
+CARET_POWER = rf"\^\s*(?:\{{\s*{UNIT_EXPONENT}\s*\}}|\(\s*{UNIT_EXPONENT}\s*\)|{BARE_EXPONENT})"
 INTEGER_POWER = r"\^\s*(?:\{\s*[+−-]?\d+\s*\}|[+−-]?\d+(?!\d|\.\d))"
 POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{INTEGER_POWER})"
 NUMBER_RE = re.compile(

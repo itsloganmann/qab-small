@@ -483,6 +483,21 @@ class TestDedupeInventory(unittest.TestCase):
         result = self.compare(left, same_power, "--compare-templates")
         self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
 
+    def test_unbraced_and_parenthesized_unit_powers(self):
+        for form in ("m^1/{}", "m^−1/{}", "m^(1 / {})"):
+            with self.subTest(form=form):
+                left = [{"prompt": "Use 3 " + form.format(2)}]
+                right = [{"prompt": "Use 7 " + form.format(3)}]
+                result = self.compare(left, right, "--compare-templates")
+                self.assertEqual(result["compare"]["overlap_number_masked"], 0)
+
+    def test_separate_divisor_remains_a_measured_value(self):
+        result = self.compare(
+            [{"prompt": "Divide 2 m^2 / 3"}], [{"prompt": "Divide 6 m^2 / 7"}],
+            "--compare-templates",
+        )
+        self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
+
     def test_comparison_options_require_a_second_file(self):
         for flags in [
             ["--compare-field", "messages:user"],
