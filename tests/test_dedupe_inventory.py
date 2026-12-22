@@ -42,6 +42,35 @@ class TestDedupeInventory(unittest.TestCase):
             single = json.loads(subprocess.check_output(cmd[:3] + ["--check-preamble", str(prefix)]))
             self.assertEqual(single["preamble_pairs"], 1)
 
+    def test_repeated_preamble_checks_count_each_body_once_in_both_directions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first, second = root / "first", root / "second"
+            first.write_text("Round.\n", encoding="utf-8")
+            second.write_text("Round. Use SI.", encoding="utf-8")
+            left, right = root / "left", root / "right"
+            for path, prompts in (
+                (left, ["A", "Round. A", "Round. Use SI. A", "Round. B", "C", "Round. D", "D"]),
+                (right, ["B", "Round. Use SI. C", "Round. Use SI. A", "Round. Use SI. B"]),
+            ):
+                path.write_text("".join(json.dumps({"prompt": s}) + "\n" for s in prompts),
+                                encoding="utf-8")
+            cmd = [sys.executable, str(ROOT / "tools/dedupe_inventory.py"), str(left),
+                   "--compare", str(right)]
+            original = json.loads(subprocess.check_output(cmd))
+            for guides in ((first, second), (second, first, first)):
+                args = [arg for guide in guides for arg in ("--check-preamble", str(guide))]
+                got = json.loads(subprocess.check_output(cmd + args))
+                self.assertEqual(got.pop("preamble_pairs"), 2)  # A and D
+                self.assertEqual(got["compare"].pop("preamble_pairs"), 1)  # B
+                self.assertEqual(got["compare"].pop("overlap_across_preamble"), 3)  # A, B, C
+                self.assertEqual(got, original)
+            first.write_text("  ", encoding="utf-8")
+            run = subprocess.run(cmd + ["--check-preamble", str(first),
+                                        "--check-preamble", str(second)], capture_output=True)
+            self.assertEqual(run.returncode, 2)
+            self.assertIn(b"preamble must contain text", run.stderr)
+
     def test_preamble_cannot_be_blank(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "empty"

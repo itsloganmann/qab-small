@@ -126,7 +126,7 @@ def _inventory_stream(
     targets: list[int] | None,
     *,
     templates: dict[str, str] | None = None,
-    preamble: str | None = None,
+    preambles: tuple[str, ...] = (),
     bodies: set[str] | None = None,
 ) -> tuple[dict, set[str], dict[str, str | None]]:
     # Keep one digest per question. None means at least two prefixes occurred.
@@ -166,8 +166,10 @@ def _inventory_stream(
         key = sha256_hex(norm)
         # Count a possible duplicate only when the entire body also occurs
         # as a question. Never replace the prompt used for ordinary counts.
-        if preamble and bodies is not None and norm.startswith(preamble + " "):
-            bodies.add(sha256_hex(norm[len(preamble) + 1:]))
+        if bodies is not None:
+            for preamble in preambles:
+                if norm.startswith(preamble + " "):
+                    bodies.add(sha256_hex(norm[len(preamble) + 1:]))
         norm_counts[key] += 1
         if field_path == "messages:user":
             prefixed_rows += bool(prefix)
@@ -265,8 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Also count shared prompts after masking numbers (requires --compare)",
     )
     parser.add_argument(
-        "--check-preamble", type=Path,
-        help="Flag questions repeated with and without a known instruction (UTF-8 text file)",
+        "--check-preamble", type=Path, action="append", default=[],
+        help="Flag questions repeated with and without an instruction (one UTF-8 file per flag, repeatable)",
     )
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
@@ -289,22 +291,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.compare_field is not None and not args.compare_field.strip():
         parser.error("--compare-field cannot be empty")
 
-    preamble = None
-    if args.check_preamble is not None:
+    guides = set()
+    for path in args.check_preamble:
         try:
-            preamble = normalize_prompt(args.check_preamble.read_text(encoding="utf-8"))
+            preamble = normalize_prompt(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError):
             parser.error("cannot read preamble as UTF-8 text")
         if not preamble:
             parser.error("preamble must contain text")
-    primary_bodies = set() if preamble else None
-    compare_bodies = set() if preamble else None
+        guides.add(preamble)
+    preambles = tuple(guides)
+    primary_bodies = set() if preambles else None
+    compare_bodies = set() if preambles else None
     primary_templates: dict[str, str] = {}
     compare_templates: dict[str, str] = {}
     with open_jsonl(args.input) as handle:
         summary, primary_hashes, primary_prefixes = _inventory_stream(
             handle, field_path=args.field, filters=args.filters, targets=args.targets,
-            preamble=preamble, bodies=primary_bodies,
+            preambles=preambles, bodies=primary_bodies,
             templates=primary_templates if args.compare_templates else None,
         )
 
@@ -315,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
         with open_jsonl(args.compare) as handle:
             compare_summary, compare_hashes, compare_prefixes = _inventory_stream(
                 handle, field_path=field, filters=filters, targets=args.targets,
-                preamble=preamble, bodies=compare_bodies,
+                preambles=preambles, bodies=compare_bodies,
                 templates=compare_templates if args.compare_templates else None,
             )
         # Zero shared hashes can also mean that one schema yielded no usable text.
