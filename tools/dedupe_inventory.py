@@ -28,15 +28,15 @@ DECIMAL = r"(?:\d+(?:\.\d+)?|\.\d+)"
 # In "m^2 / 3" the separate divisor is still a measured value.
 # Treat signed integer fractions inside TeX exponents as one unit power.
 # A fraction elsewhere in the prompt can still contain measured values.
-TEX_FRACTION = r"\\[dt]?frac\s*\{\s*[+−-]?\d+\s*\}\s*\{\s*\d+\s*\}"
 EXPONENT_SIGN = r"(?:[+−-]\s*)?"
+GROUPED_INTEGER = rf"\s*{EXPONENT_SIGN}\d+\s*"
+TEX_FRACTION = rf"\\[dt]?frac\s*\{{{GROUPED_INTEGER}\}}\s*\{{{GROUPED_INTEGER}\}}"
 UNIT_EXPONENT = rf"{EXPONENT_SIGN}(?:{TEX_FRACTION}|\d+\s*/\s*\d+|{DECIMAL})"
 BARE_FRACTION = r"\d+/\d+(?!\d|\.\d)"
 BARE_EXPONENT = rf"{EXPONENT_SIGN}(?:{BARE_FRACTION}|{DECIMAL})"
 CARET_POWER = rf"\^\s*(?:\{{\s*{UNIT_EXPONENT}\s*\}}|\(\s*{UNIT_EXPONENT}\s*\)|{BARE_EXPONENT})"
 # Don't consume the numerator of a compact exponent such as 10^1/2.
 BARE_INTEGER = rf"{EXPONENT_SIGN}(?!{BARE_FRACTION})\d+(?!\d|\.\d)"
-GROUPED_INTEGER = rf"\s*{EXPONENT_SIGN}\d+\s*"
 INTEGER_POWER = rf"\^\s*(?:\{{{GROUPED_INTEGER}\}}|\({GROUPED_INTEGER}\)|{BARE_INTEGER})"
 POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{INTEGER_POWER})"
 NUMBER_RE = re.compile(

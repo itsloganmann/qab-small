@@ -636,6 +636,18 @@ class TestDedupeInventory(unittest.TestCase):
                 result = self.compare(left, right, "--compare-templates")
                 self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
 
+    def test_signed_tex_exponents_keep_their_dimensions(self):
+        for power in (r"m^{\frac{- 1}{2}}", r"s^{\tfrac{+ 1}{2}}", r"m^{\dfrac{1}{− 2}}"):
+            with self.subTest(power=power):
+                prompts = ["Use 3 " + power, "Use 7 " + power, "Use 3 " + power.replace("1", "3"),
+                           "Use 3 " + power.replace("2", "5")]
+                counts, _ = inventory_stream(json.dumps({"prompt": p}) for p in prompts)
+                self.assertEqual(counts["distinct_number_masked"], 3)
+        # The same fractions outside an exponent still represent variable values.
+        prompts = [r"Mass \frac{- 1}{2} kg", r"Mass \frac{- 3}{5} kg"]
+        counts, _ = inventory_stream(json.dumps({"prompt": p}) for p in prompts)
+        self.assertEqual(counts["distinct_number_masked"], 1)
+
     def test_parenthesized_power_of_ten_masks_only_integer_exponents(self):
         left = [{"prompt": p} for p in ("Mass 2 × 10^(−5) g", "Field 10^( 3 ) T",
                                          "Unit 2 m^(2)", "Power 10^(1/2)")]
