@@ -19,7 +19,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Iterable
 
-NUMBER_RE = re.compile(r"(?<![A-Za-z0-9_])[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?")
+# Recognize powers of ten without folding unit exponents or chemical subscripts.
+NUMBER_RE = re.compile(
+    r"(?<![A-Za-z0-9_])[+−-]?"
+    r"(?:10[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+−-]?\d+)?)"
+)
 WHITESPACE_RE = re.compile(r"\s+")
 
 

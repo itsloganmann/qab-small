@@ -318,6 +318,21 @@ class TestDedupeInventory(unittest.TestCase):
             self.assertEqual(out["compare"]["overlap_exact_normalized"], hits)
             self.assertEqual(out["compare"]["overlap_coverage"], "all_matching_prompts_resolved")
 
+    def test_scientific_number_variants_share_templates_only(self):
+        left = ["Shift −4.2 mV", "Measure 3.5e−4 J", "Wait 10⁻⁷ s", "Scale 2×10⁺¹⁰ Hz"]
+        right = ["Shift -3.1 mV", "Measure 2e+5 J", "Wait 10⁻⁸ s", "Scale 3×10⁹ Hz"]
+        for a, b in zip(left, right):
+            with self.subTest(a=a, b=b):
+                result = self.compare([{"prompt": a}], [{"prompt": b}], "--compare-templates")
+                self.assertEqual(result["compare"]["overlap_exact_normalized"], 0)
+                self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
+
+    def test_number_mask_preserves_units_and_chemical_formulae(self):
+        left = [{"prompt": "Use 5 cm²"}, {"prompt": "Measure H₂O"}, {"prompt": "Rate 2 s⁻¹"}]
+        right = [{"prompt": "Use 8 cm³"}, {"prompt": "Measure H₂O₂"}, {"prompt": "Rate 3 s⁻²"}]
+        result = self.compare(left, right, "--compare-templates")
+        self.assertEqual(result["compare"]["overlap_number_masked"], 0)
+
     def test_comparison_options_require_a_second_file(self):
         for flags in [
             ["--compare-field", "messages:user"],
