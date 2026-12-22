@@ -19,10 +19,15 @@ from collections import Counter
 from pathlib import Path
 from typing import Iterable
 
-# Recognize powers of ten without folding unit exponents or chemical subscripts.
+# Consume the whole scientific literal before masking its individual factors.
+# Keep other caret powers intact so that cm^2 and cm^3 stay distinguishable.
+DECIMAL = r"(?:\d+(?:\.\d+)?|\.\d+)"
+CARET_POWER = r"\^\s*(?:\{\s*[+−-]?\d+\s*\}|[+−-]?\d+)"
+POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|{CARET_POWER})"
 NUMBER_RE = re.compile(
+    rf"(?P<power>{CARET_POWER})|"
     r"(?<![A-Za-z0-9_])[+−-]?"
-    r"(?:10[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+−-]?\d+)?)"
+    rf"(?:(?:{DECIMAL}\s*(?:×|\\times)\s*)?{POWER_OF_TEN}|{DECIMAL}(?:[eE][+−-]?\d+)?)"
 )
 WHITESPACE_RE = re.compile(r"\s+")
 
@@ -97,7 +102,7 @@ def normalize_prompt(text: str) -> str:
 
 
 def mask_numbers(normalized: str) -> str:
-    return NUMBER_RE.sub("<NUM>", normalized)
+    return NUMBER_RE.sub(lambda match: match["power"] or "<NUM>", normalized)
 
 
 def sha256_hex(text: str) -> str:

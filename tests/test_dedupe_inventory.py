@@ -333,6 +333,27 @@ class TestDedupeInventory(unittest.TestCase):
         result = self.compare(left, right, "--compare-templates")
         self.assertEqual(result["compare"]["overlap_number_masked"], 0)
 
+    def test_mixed_exponent_notation(self):
+        left = ["Wait 3.2e-5 s", "Read 1.3×10⁻⁵ V", "Power 10⁻⁴ W", "Area 8e-4 cm^2"]
+        right = ["Wait 6 × 10⁻⁹ s", r"Read 2 \times 10^{-3} V", "Power 10^-3 W", "Area .7×10^3 cm^2"]
+        for a, b in zip(left, right):
+            with self.subTest(a=a, b=b):
+                result = self.compare([{"prompt": a}], [{"prompt": b}], "--compare-templates")
+                self.assertEqual(result["compare"]["overlap_exact_normalized"], 0)
+                self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
+
+    def test_unit_powers_and_ordinary_products_are_not_measurement_values(self):
+        pairs = [
+            ("Use 5 cm^2", "Use 4 cm^3"),
+            ("Rate 2 s^{-1}", "Rate 2 s^{-2}"),
+            ("Scale 3 × 10", "Scale 3e1"),
+            ("Use 4 × 12^3", "Use 4e3"),
+        ]
+        for a, b in pairs:
+            with self.subTest(a=a, b=b):
+                result = self.compare([{"prompt": a}], [{"prompt": b}], "--compare-templates")
+                self.assertEqual(result["compare"]["overlap_number_masked"], 0)
+
     def test_comparison_options_require_a_second_file(self):
         for flags in [
             ["--compare-field", "messages:user"],
