@@ -23,7 +23,7 @@ from typing import Iterable
 # Keep other caret powers intact so that cm^2 and cm^3 stay distinguishable.
 DECIMAL = r"(?:\d+(?:\.\d+)?|\.\d+)"
 CARET_POWER = r"\^\s*(?:\{\s*[+−-]?\d+\s*\}|[+−-]?\d+)"
-POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|{CARET_POWER})"
+POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{CARET_POWER})"
 NUMBER_RE = re.compile(
     rf"(?P<power>{CARET_POWER})|"
     r"(?<![A-Za-z0-9_])[+−-]?"

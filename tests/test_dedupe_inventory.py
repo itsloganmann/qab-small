@@ -342,9 +342,21 @@ class TestDedupeInventory(unittest.TestCase):
                 self.assertEqual(result["compare"]["overlap_exact_normalized"], 0)
                 self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
 
+    def test_space_before_scientific_caret(self):
+        for value in ["2 × 10 ^ 5", r"2 \times 10 ^ {-5}", "10 ^ −2"]:
+            with self.subTest(value=value):
+                result = self.compare(
+                    [{"prompt": f"Area {value} cm ^ 2"}],
+                    [{"prompt": "Area 2e5 cm ^ 2"}],
+                    "--compare-templates",
+                )
+                self.assertEqual(result["compare"]["overlap_exact_normalized"], 0)
+                self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
+
     def test_unit_powers_and_ordinary_products_are_not_measurement_values(self):
         pairs = [
             ("Use 5 cm^2", "Use 4 cm^3"),
+            ("Use 5 cm ^ 2", "Use 4 cm ^ 3"),
             ("Rate 2 s^{-1}", "Rate 2 s^{-2}"),
             ("Scale 3 × 10", "Scale 3e1"),
             ("Use 4 × 12^3", "Use 4e3"),
