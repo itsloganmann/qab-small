@@ -14,6 +14,39 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestDedupeInventory(unittest.TestCase):
+    def test_wrapped_prompts_need_no_bare_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = root / "a.jsonl", root / "b.jsonl"
+            guide_args = []
+            for name, value in [("pre", "Explain."), ("pre", "Think."), ("end", "Round."), ("end", "Box.")]:
+                guide = root / value.rstrip(".")
+                guide.write_text(value, encoding="utf-8")
+                guide_args.extend(["--check-preamble" if name == "pre" else "--check-ending", str(guide)])
+            def write(path, rows):
+                path.write_text("".join(json.dumps({"prompt": row}) + "\n" for row in rows), encoding="utf-8")
+            write(a, ["Explain. A Round.", "Explain. B", "Explain. C", "Explain.  C",
+                      "D Round.", "D Box.", "Think. G", "Think. G ", "Explain. X", "Explain. Round."])
+            write(b, ["Think. A Box.", "B Round.", "Explain. C", "D Round.",
+                      "E", "Explain. G", "Think. G", "Think.X", "Think. Box."])
+            cmd = [sys.executable, str(ROOT / "tools/dedupe_inventory.py")]
+            for left, right, counts in [(a, b, (1, 1)), (b, a, (1, 1))]:
+                args = cmd + [str(left), "--compare", str(right)] + guide_args
+                base = json.loads(subprocess.check_output(args))
+                self.assertEqual(base["compare"]["overlap_across_preamble"], 0)
+                self.assertEqual(base["compare"]["overlap_across_ending"], 0)
+                got = json.loads(subprocess.check_output(args + ["--check-wrapped"]))
+                self.assertEqual(got.pop("wrapped_pairs"), counts[0])
+                self.assertEqual(got["compare"].pop("wrapped_pairs"), counts[1])
+                # A (both ends), B (opposite ends), D and G (one shared original plus one variant).
+                self.assertEqual(got["compare"].pop("overlap_across_wrappers"), 4)
+                self.assertEqual(got, base)
+            single = json.loads(subprocess.check_output(cmd + [str(a), "--check-wrapped"] + guide_args))
+            self.assertEqual(single["wrapped_pairs"], 1)
+            bad = subprocess.run(cmd + [str(a), "--check-wrapped"], capture_output=True)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn(b"requires --check-preamble or --check-ending", bad.stderr)
+
     def test_preamble_check_preserves_counts_and_reports_hidden_overlap(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

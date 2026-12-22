@@ -145,6 +145,20 @@ def _without_preamble(text: str, preambles: tuple[str, ...]) -> Iterable[str]:
             yield text[len(preamble) + 1:]
 
 
+def _wrapped_bodies(
+    text: str, preambles: tuple[str, ...], endings: tuple[str, ...],
+) -> Iterable[tuple[bool, str]]:
+    """Yield (removed ending, body) after removing at most one guide at each end."""
+    for body in _without_preamble(text, preambles):
+        yield False, body
+    for ending in endings:
+        if text.endswith(" " + ending):
+            stem = text[:-(len(ending) + 1)]
+            yield True, stem
+            for body in _without_preamble(stem, preambles):
+                yield True, body
+
+
 def _inventory_stream(
     lines: Iterable[str],
     field_path: str,
@@ -156,6 +170,7 @@ def _inventory_stream(
     bodies: set[str] | None = None,
     endings: tuple[str, ...] = (),
     ending_bodies: set[str] | None = None,
+    wrapped: dict[str, str | None] | None = None,
 ) -> tuple[dict, set[str], dict[str, str | None]]:
     # Keep one digest per question. None means at least two prefixes occurred.
     prefixes: dict[str, str | None] = {}
@@ -192,16 +207,17 @@ def _inventory_stream(
         exact_hashes.add(sha256_hex(prompt))
         norm = normalize_prompt(prompt)
         key = sha256_hex(norm)
-        # Count a possible duplicate only when the entire body also occurs
-        # as a question. Never replace the prompt used for ordinary counts.
-        if bodies is not None:
-            bodies.update(map(sha256_hex, _without_preamble(norm, preambles)))
-        if ending_bodies is not None:
-            for ending in endings:
-                if norm.endswith(" " + ending):
-                    stem = norm[:-(len(ending) + 1)]
-                    ending_bodies.add(sha256_hex(stem))
-                    ending_bodies.update(map(sha256_hex, _without_preamble(stem, preambles)))
+        # Record candidate bodies separately. Keep the original for ordinary counts.
+        if preambles or endings:
+            for has_ending, body in _wrapped_bodies(norm, preambles, endings):
+                body_key = sha256_hex(body)
+                seen = ending_bodies if has_ending else bodies
+                if seen is not None:
+                    seen.add(body_key)
+                # Different instructions can hide a match even without a bare copy.
+                # None records that at least two normalized originals share this body.
+                if wrapped is not None and wrapped.setdefault(body_key, key) != key:
+                    wrapped[body_key] = None
         norm_counts[key] += 1
         if field_path == "messages:user":
             prefixed_rows += bool(prefix)
@@ -237,6 +253,8 @@ def _inventory_stream(
         summary["preamble_pairs"] = len(bodies.intersection(norm_counts))
     if ending_bodies is not None:
         summary["ending_pairs"] = len(ending_bodies.intersection(norm_counts))
+    if wrapped is not None:
+        summary["wrapped_pairs"] = sum(v is None for v in wrapped.values())
     return summary, set(norm_counts), prefixes
 
 
@@ -308,6 +326,10 @@ def main(argv: list[str] | None = None) -> int:
         "--check-ending", type=Path, action="append", default=[],
         help="Match a final instruction and optionally a supplied preamble (one UTF-8 file per flag, repeatable)",
     )
+    parser.add_argument(
+        "--check-wrapped", action="store_true",
+        help="Also find the same question inside different supplied instructions, even without a bare copy",
+    )
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--compare-filter",
@@ -329,6 +351,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.compare_field is not None and not args.compare_field.strip():
         parser.error("--compare-field cannot be empty")
 
+    if args.check_wrapped and not (args.check_preamble or args.check_ending):
+        parser.error("--check-wrapped requires --check-preamble or --check-ending")
+    primary_wrapped = {} if args.check_wrapped else None
+    compare_wrapped = {} if args.check_wrapped else None
     preambles = _instructions(parser, args.check_preamble, "preamble")
     endings = _instructions(parser, args.check_ending, "ending")
     primary_endings = set() if endings else None
@@ -341,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
         summary, primary_hashes, primary_prefixes = _inventory_stream(
             handle, field_path=args.field, filters=args.filters, targets=args.targets,
             preambles=preambles, bodies=primary_bodies,
-            endings=endings, ending_bodies=primary_endings,
+            endings=endings, ending_bodies=primary_endings, wrapped=primary_wrapped,
             templates=primary_templates if args.compare_templates else None,
         )
 
@@ -353,7 +379,7 @@ def main(argv: list[str] | None = None) -> int:
             compare_summary, compare_hashes, compare_prefixes = _inventory_stream(
                 handle, field_path=field, filters=filters, targets=args.targets,
                 preambles=preambles, bodies=compare_bodies,
-                endings=endings, ending_bodies=compare_endings,
+                endings=endings, ending_bodies=compare_endings, wrapped=compare_wrapped,
                 templates=compare_templates if args.compare_templates else None,
             )
         # Zero shared hashes can also mean that one schema yielded no usable text.
@@ -377,6 +403,11 @@ def main(argv: list[str] | None = None) -> int:
         if primary_endings is not None and compare_endings is not None:
             pairs = (primary_endings & compare_hashes) | (compare_endings & primary_hashes)
             output["compare"]["overlap_across_ending"] = len(pairs)
+        if primary_wrapped is not None and compare_wrapped is not None:
+            output["compare"]["overlap_across_wrappers"] = sum(
+                primary_wrapped[k] is None or primary_wrapped[k] != compare_wrapped[k]
+                for k in primary_wrapped.keys() & compare_wrapped.keys()
+            )
         if args.compare_templates:
             common = set(primary_templates.values()).intersection(compare_templates.values())
             # Multiple exact matches can belong to a single shared template.
