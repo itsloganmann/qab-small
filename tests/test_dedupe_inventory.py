@@ -453,6 +453,42 @@ class TestDedupeInventory(unittest.TestCase):
         self.assertEqual(result["compare"]["overlap_with_varying_tools"], 1)
         self.assertNotIn("distance_helper", json.dumps(result))
 
+    def test_tool_messages_are_separate_from_declarations_and_prompt_identity(self):
+        question = {"role": "user", "content": "Length?"}
+        result = {"role": "tool", "content": "result never printed"}
+        calls = {"role": "assistant", "tool_calls": [{"id": "pending"}]}
+        plain = {"messages": [question, calls]}
+        traced = {"messages": [question, calls, result, result]}
+        left = [plain, traced, dict(traced, tools=[]), dict(traced, tools=None)]
+        right = [dict(traced, tools=[{"name": "ruler"}]), plain]
+        args = ("--field", "messages:user")
+        self.assertNotIn("first_turn_tool_messages", self.compare(left, right, *args))
+        out = self.compare(left, right, *args, "--check-tools")
+        self.assertEqual(out["first_turn_tool_messages"], {
+            "rows": 3, "rows_without_declarations": 3, "prompts_without_declarations": 1,
+        })
+        self.assertEqual(out["compare"]["first_turn_tool_messages"], {
+            "rows": 1, "rows_without_declarations": 0, "prompts_without_declarations": 0,
+        })
+        self.assertEqual(out["distinct_normalized_nfc"], 1)
+        self.assertEqual(out["normalized_prompts_with_varying_tools"], 0)
+        self.assertEqual(out["compare"]["overlap_exact_normalized"], 1)
+        self.assertNotIn("result never printed", json.dumps(out))
+
+    def test_tool_messages_only_in_resolved_filtered_first_turns(self):
+        q = {"role": "user", "content": "Question"}
+        result = {"role": "tool", "content": "1"}
+        rows = [
+            {"keep": True, "messages": [result, q, None, q, result]},
+            {"keep": True, "messages": [dict(q, content=[]), result]},
+            {"keep": False, "messages": [q, result]},
+        ]
+        out = self.compare([{"prompt": "Question", "keep": True}], rows, "--filter", "keep=True",
+                           "--compare-field", "messages:user", "--check-tools")
+        self.assertNotIn("first_turn_tool_messages", out)
+        self.assertEqual(out["compare"]["unresolved_rows"], 1)
+        self.assertEqual(out["compare"]["first_turn_tool_messages"]["rows"], 0)
+
     def test_combined_context_counts_each_question_once(self):
         def chat(q, prefix=False, tools=False):
             guide = [{"role": "system", "content": "Use metres."}] if prefix else []

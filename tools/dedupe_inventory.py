@@ -89,6 +89,19 @@ def _prompt_and_prefix(record: dict, field_path: str) -> tuple[str | None, list]
     return None, []
 
 
+def _first_turn_has_tool_message(messages: list, user_index: int) -> bool:
+    """Check roles only. A later question starts a separate turn."""
+    for i in range(user_index + 1, len(messages)):
+        msg = messages[i]
+        if not isinstance(msg, dict):
+            continue
+        if msg.get("role") == "user":
+            break
+        if msg.get("role") == "tool":
+            return True
+    return False
+
+
 def extract_prompt(record: dict, field_path: str) -> str | None:
     """Return prompt text from a field path or the first user turn."""
     return _prompt_and_prefix(record, field_path)[0]
@@ -184,6 +197,9 @@ def _inventory_stream(
     # Keep one digest per question. None means at least two prefixes occurred.
     prefixes: dict[str, str | None] = {}
     prefixed_rows = 0
+    tool_message_rows = 0
+    undeclared_rows = 0
+    undeclared_prompts: set[str] = set()
     filters = filters or []
     targets = targets or []
     total_rows = 0
@@ -236,6 +252,11 @@ def _inventory_stream(
             # Keep one digest per question, or None once two declarations differ.
             if toolsets.setdefault(key, schema) != schema:
                 toolsets[key] = None
+            if field_path == "messages:user" and _first_turn_has_tool_message(record["messages"], len(prefix)):
+                tool_message_rows += 1
+                if tools == []:
+                    undeclared_rows += 1
+                    undeclared_prompts.add(key)
         if field_path == "messages:user":
             prefixed_rows += bool(prefix)
             digest = sha256_hex(json.dumps(prefix, sort_keys=True, separators=(",", ":")))
@@ -273,6 +294,11 @@ def _inventory_stream(
     if toolsets is not None:
         summary["normalized_prompts_with_varying_tools"] = sum(v is None for v in toolsets.values())
         if field_path == "messages:user":
+            summary["first_turn_tool_messages"] = {
+                "rows": tool_message_rows,
+                "rows_without_declarations": undeclared_rows,
+                "prompts_without_declarations": len(undeclared_prompts),
+            }
             summary["chat_context"]["normalized_prompts_with_varying_prefix_or_tools"] = sum(
                 prefix is None or toolsets[key] is None for key, prefix in prefixes.items()
             )
@@ -343,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--check-tools", action="store_true",
-        help="Count repeated questions with different top-level tools declarations",
+        help="Compare tools declarations and count first-turn tool messages in chat data",
     )
     parser.add_argument(
         "--check-preamble", type=Path, action="append", default=[],

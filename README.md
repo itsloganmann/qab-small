@@ -43,6 +43,8 @@ For `messages:user`, `chat_context` counts readable rows with earlier messages a
 
 Use `--check-tools` when copies of the same question could offer different tools. For example, one copy might declare a calculator. Each file’s `normalized_prompts_with_varying_tools` counts distinct questions with different top-level `tools` values. With `--compare`, `compare.overlap_with_varying_tools` counts shared questions with any such difference within or across files. Missing, null and empty lists are equivalent. Object key order is ignored, list order is preserved. Only resolved prompts that pass the filters count. A declaration alone cannot establish that a tool ran or was available.
 
+With `--field messages:user --check-tools`, each file also reports `first_turn_tool_messages`. Its `rows` count includes each matching, readable chat with a `tool` message between the first user message and the next user message or end of the chat. If `tools` is missing, null or an empty list, the row also counts toward `rows_without_declarations` and its normalized question counts once toward `prompts_without_declarations`. An assistant request alone does not count. These counts describe the recorded roles. They cannot verify execution or change prompt identity.
+
 For chat data with `--check-tools`, use `chat_context.normalized_prompts_with_varying_prefix_or_tools` to count questions that need either check. One question can change both its instructions and its tools. Adding the two separate counts would count it twice. When both files use `messages:user`, `compare.overlap_with_varying_prefix_or_tools` counts each affected shared question once.
 
 ## Who did what
