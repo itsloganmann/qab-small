@@ -14,6 +14,40 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestDedupeInventory(unittest.TestCase):
+    def test_typography_groups_report_only_new_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            left, right = Path(tmp) / "a.jsonl", Path(tmp) / "b.jsonl.gz"
+            values = ["250 mV", "250 mV", "x − 3", "x - 3", "x − 3", "ca\u00adfé", "A\u2060 B", "3 m", "x²"]
+            left.write_text("".join(json.dumps({"prompt": t}) + "\n" for t in values))
+            with gzip.open(right, "wt") as f:
+                for t in ["250 m\u200bV", "250 m\ufeffV", "250 m\u200bV", "x − 3", "cafe\u0301", "A B", "3 M", "x2"]:
+                    f.write(json.dumps({"messages": [{"role": "user", "content": t}]}) + "\n")
+            cmd = [sys.executable, str(ROOT / "tools/dedupe_inventory.py"), str(left),
+                   "--compare", str(right), "--compare-field", "messages:user"]
+            previous = json.loads(subprocess.check_output(cmd))
+            result = json.loads(subprocess.check_output(cmd + ["--check-typography"]))
+            self.assertEqual(result["compare"]["overlap_exact_normalized"], 1)
+            self.assertEqual(result.pop("typography_variant_groups"), 1)
+            self.assertEqual(result["compare"].pop("typography_variant_groups"), 1)
+            self.assertEqual(result["compare"].pop("overlap_only_after_typography"), 3)
+            for part in (result, result["compare"]):
+                self.assertEqual(part.pop("empty_after_typography"), 0)
+            self.assertEqual(result, previous)
+
+    def test_typography_preserves_signs_and_ignores_empty_and_filtered_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rows.jsonl"
+            with path.open("w") as f:
+                for t in ["−3", "-3", "3", "+3", "\u200b", "\u2060", "a b", "café", "ca\u00adfe\u0301"]:
+                    f.write(json.dumps({"keep": 1, "prompt": t}) + "\n")
+                f.write(json.dumps({"keep": 0, "prompt": "a \u200b b"}) + "\n")
+            cmd = [sys.executable, str(ROOT / "tools/dedupe_inventory.py"), str(path),
+                   "--filter", "keep=1", "--check-typography"]
+            result = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(result["matching_rows"], 9)
+            self.assertEqual(result["typography_variant_groups"], 2)
+            self.assertEqual(result["empty_after_typography"], 2)
+
     def test_wrapped_prompts_need_no_bare_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

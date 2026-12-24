@@ -51,6 +51,11 @@ NUMBER_RE = re.compile(
 WHITESPACE_RE = re.compile(r"\s+")
 
 
+# A secondary comparison only. Compatibility normalization could conflate
+# exponents, subscripts and ordinary digits, changing the scientific question.
+_TYPOGRAPHY = str.maketrans({"−": "-", "\u200b": None, "\u2060": None, "\ufeff": None, "\u00ad": None})
+
+
 class DuplicateKeyError(ValueError):
     """An ambiguous JSON object could change either the prompt or its filters."""
 
@@ -131,6 +136,11 @@ def matches_filters(record: dict, filters: list[tuple[str, str]]) -> bool:
 
 def normalize_prompt(text: str) -> str:
     return WHITESPACE_RE.sub(" ", unicodedata.normalize("NFC", text)).strip()
+
+
+def typography_key(text: str) -> str:
+    """Strip selected layout marks before composing accents and folding spaces."""
+    return normalize_prompt(text.translate(_TYPOGRAPHY))
 
 
 def mask_numbers(normalized: str) -> str:
@@ -221,10 +231,12 @@ def _inventory_stream(
     endings: tuple[str, ...] = (),
     ending_bodies: set[str] | None = None,
     wrapped: dict[str, str | None] | None = None,
+    typography: dict[str, set[str]] | None = None,
     body_templates: _BodyTemplates | None = None,
 ) -> tuple[dict, set[str], dict[str, str | None]]:
     # Keep one digest per question. None means at least two prefixes occurred.
     prefixes: dict[str, str | None] = {}
+    empty_after_typography = 0
     prefixed_rows = 0
     tool_message_rows = 0
     undeclared_rows = 0
@@ -261,6 +273,12 @@ def _inventory_stream(
         exact_hashes.add(sha256_hex(prompt))
         norm = normalize_prompt(prompt)
         key = sha256_hex(norm)
+        if typography is not None:
+            cleaned = typography_key(prompt)
+            if cleaned:
+                typography.setdefault(sha256_hex(cleaned), set()).add(key)
+            else:
+                empty_after_typography += 1
         masked = sha256_hex(mask_numbers(norm))
         if body_templates is not None:
             # A wrapped question can also match one with no instructions.
@@ -321,6 +339,9 @@ def _inventory_stream(
             "resolved_rows_with_prefix": prefixed_rows,
             "normalized_prompts_with_varying_prefix": sum(v is None for v in prefixes.values()),
         }
+    if typography is not None:
+        summary["typography_variant_groups"] = sum(len(values) > 1 for values in typography.values())
+        summary["empty_after_typography"] = empty_after_typography
     if bodies is not None:
         summary["preamble_pairs"] = len(bodies.intersection(norm_counts))
     if ending_bodies is not None:
@@ -402,6 +423,10 @@ def main(argv: list[str] | None = None) -> int:
         help="Also count shared prompts after masking numbers (requires --compare)",
     )
     parser.add_argument(
+        "--check-typography", action="store_true",
+        help="Flag prompts differing only in selected invisible marks or Unicode minus signs",
+    )
+    parser.add_argument(
         "--check-tools", action="store_true",
         help="Compare tools declarations and count first-turn tool messages in chat data",
     )
@@ -454,6 +479,8 @@ def main(argv: list[str] | None = None) -> int:
     compare_bodies = set() if preambles else None
     primary_templates: dict[str, str] = {}
     compare_templates: dict[str, str] = {}
+    primary_typography = {} if args.check_typography else None
+    compare_typography = {} if args.check_typography else None
     primary_tools = {} if args.check_tools else None
     compare_tools = {} if args.check_tools else None
     with open_jsonl(args.input) as handle:
@@ -462,6 +489,7 @@ def main(argv: list[str] | None = None) -> int:
             preambles=preambles, bodies=primary_bodies,
             endings=endings, ending_bodies=primary_endings, wrapped=primary_wrapped,
             templates=primary_templates if args.compare_templates else None,
+            typography=primary_typography,
             toolsets=primary_tools, body_templates=primary_body_templates,
         )
 
@@ -475,6 +503,7 @@ def main(argv: list[str] | None = None) -> int:
                 preambles=preambles, bodies=compare_bodies,
                 endings=endings, ending_bodies=compare_endings, wrapped=compare_wrapped,
                 templates=compare_templates if args.compare_templates else None,
+                typography=compare_typography,
                 toolsets=compare_tools, body_templates=compare_body_templates,
             )
         # Zero shared hashes can also mean that one schema yielded no usable text.
@@ -492,6 +521,12 @@ def main(argv: list[str] | None = None) -> int:
             **compare_summary,
             "overlap_exact_normalized": len(shared),
         }
+        if primary_typography is not None and compare_typography is not None:
+            # A group with any exact shared spelling was already detectable.
+            output["compare"]["overlap_only_after_typography"] = sum(
+                primary_typography[k].isdisjoint(compare_typography[k])
+                for k in primary_typography.keys() & compare_typography.keys()
+            )
         if primary_bodies is not None and compare_bodies is not None:
             pairs = (primary_bodies & compare_hashes) | (compare_bodies & primary_hashes)
             output["compare"]["overlap_across_preamble"] = len(pairs)
