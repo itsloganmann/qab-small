@@ -39,7 +39,7 @@ CARET_POWER = rf"\^\s*(?:\{{\s*{UNIT_EXPONENT}\s*\}}|\(\s*{UNIT_EXPONENT}\s*\)|{
 BARE_INTEGER = rf"{EXPONENT_SIGN}(?!{BARE_FRACTION})\d+(?!\d|\.\d)"
 INTEGER_POWER = rf"\^\s*(?:\{{{GROUPED_INTEGER}\}}|\({GROUPED_INTEGER}\)|{BARE_INTEGER})"
 POWER_OF_TEN = rf"10(?:[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\s*{INTEGER_POWER})"
-SCIENTIFIC = rf"(?:{DECIMAL}\s*(?:[×xX]|\\times)\s*)?{POWER_OF_TEN}|{DECIMAL}[eE][+−-]?\d+"
+SCIENTIFIC = rf"(?:{DECIMAL}\s*(?:[×xX·⋅]|\\times|\\cdotp?)\s*)?{POWER_OF_TEN}|{DECIMAL}[eE][+−-]?\d+"
 # A numeric subscript identifies a quantity, even if the label itself is a
 # scientific literal. Consume the whole index before masking measurements.
 INDEX = rf"(?:{UNIT_EXPONENT}|{EXPONENT_SIGN}(?:{SCIENTIFIC}|{DECIMAL}\s*{CARET_POWER}))"

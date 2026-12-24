@@ -652,6 +652,29 @@ class TestDedupeInventory(unittest.TestCase):
                 self.assertEqual(result["compare"]["overlap_exact_normalized"], 0)
                 self.assertEqual(result["compare"]["overlap_only_after_number_masking"], 1)
 
+    def test_centered_dot_scientific_notation(self):
+        for dot in ("·", "⋅", r"\cdot", r"\cdotp"):
+            with self.subTest(dot=dot):
+                number = f"1.2{dot}10⁻³"
+                other = f"1.2 {dot} 10^{{-4}}"
+                prompts = [f"Set {value} V" for value in (number, other, "5e-3")]
+                summary, _ = inventory_stream(json.dumps({"prompt": p}) for p in prompts)
+                self.assertEqual(summary["distinct_normalized_nfc"], 3)
+                self.assertEqual(summary["distinct_number_masked"], 1)
+
+                # A changing index should remain visible even as the measured value changes.
+                labels = [f"T_{{1.2 {dot} 10^{{-{i}}}}}" for i in (3, 4)]
+                indexed = [f"Measure {label} at {x} V" for label in labels for x in (number, "4e-3")]
+                summary, _ = inventory_stream(json.dumps({"prompt": p}) for p in indexed)
+                self.assertEqual(summary["distinct_number_masked"], 2)
+
+    def test_centered_dot_preserves_other_products(self):
+        for expression in ("3 · 4", r"3 \cdot 5^{2}", r"3 \cdots 10^{-4}", "3 N·m"):
+            with self.subTest(expression=expression):
+                prompts = (f"Use {expression}", "Use 3e-4")
+                summary, _ = inventory_stream(json.dumps({"prompt": p}) for p in prompts)
+                self.assertEqual(summary["distinct_number_masked"], 2)
+
     def test_number_mask_preserves_units_and_chemical_formulae(self):
         left = [{"prompt": "Use 5 cm²"}, {"prompt": "Measure H₂O"}, {"prompt": "Rate 2 s⁻¹"}]
         right = [{"prompt": "Use 8 cm³"}, {"prompt": "Measure H₂O₂"}, {"prompt": "Rate 3 s⁻²"}]
