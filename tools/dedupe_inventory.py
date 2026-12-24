@@ -189,6 +189,25 @@ def _varies(left: str | None, right: str | None) -> bool:
     return left is None or left != right
 
 
+class _BodyTemplates:
+    """Group by masked body, keeping only hashes for the two simpler comparisons."""
+
+    def __init__(self):
+        self.bodies: set[tuple[str, str]] = set()
+        self.prompts: set[tuple[str, str]] = set()
+
+    def add(self, template: str, body: str, full_template: str) -> None:
+        self.bodies.add((template, body))
+        self.prompts.add((template, full_template))
+
+    def combined_only(self, other: "_BodyTemplates") -> int:
+        # Count distinct groups, even if a question has many copies or possible guides.
+        shared = {key for key, _ in self.bodies} & {key for key, _ in other.bodies}
+        shared.difference_update(key for key, _ in self.bodies & other.bodies)
+        shared.difference_update(key for key, _ in self.prompts & other.prompts)
+        return len(shared)
+
+
 def _inventory_stream(
     lines: Iterable[str],
     field_path: str,
@@ -202,6 +221,7 @@ def _inventory_stream(
     endings: tuple[str, ...] = (),
     ending_bodies: set[str] | None = None,
     wrapped: dict[str, str | None] | None = None,
+    body_templates: _BodyTemplates | None = None,
 ) -> tuple[dict, set[str], dict[str, str | None]]:
     # Keep one digest per question. None means at least two prefixes occurred.
     prefixes: dict[str, str | None] = {}
@@ -241,10 +261,16 @@ def _inventory_stream(
         exact_hashes.add(sha256_hex(prompt))
         norm = normalize_prompt(prompt)
         key = sha256_hex(norm)
+        masked = sha256_hex(mask_numbers(norm))
+        if body_templates is not None:
+            # A wrapped question can also match one with no instructions.
+            body_templates.add(masked, key, masked)
         # Record candidate bodies separately. Keep the original for ordinary counts.
         if preambles or endings:
             for has_ending, body in _wrapped_bodies(norm, preambles, endings):
                 body_key = sha256_hex(body)
+                if body_templates is not None:
+                    body_templates.add(sha256_hex(mask_numbers(body)), body_key, masked)
                 seen = ending_bodies if has_ending else bodies
                 if seen is not None:
                     seen.add(body_key)
@@ -271,7 +297,6 @@ def _inventory_stream(
             digest = sha256_hex(json.dumps(prefix, sort_keys=True, separators=(",", ":")))
             if prefixes.setdefault(key, digest) != digest:
                 prefixes[key] = None
-        masked = sha256_hex(mask_numbers(norm))
         masked_hashes.add(masked)
         if templates is not None:
             templates[key] = masked
@@ -390,7 +415,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--check-wrapped", action="store_true",
-        help="Also find the same question inside different supplied instructions, even without a bare copy",
+        help="Find questions inside different supplied instructions. With --compare-templates, "
+             "also count body templates that require both instruction removal and number masking.",
     )
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
@@ -415,6 +441,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.check_wrapped and not (args.check_preamble or args.check_ending):
         parser.error("--check-wrapped requires --check-preamble or --check-ending")
+    combined = args.check_wrapped and args.compare_templates
+    primary_body_templates = _BodyTemplates() if combined else None
+    compare_body_templates = _BodyTemplates() if combined else None
     primary_wrapped = {} if args.check_wrapped else None
     compare_wrapped = {} if args.check_wrapped else None
     preambles = _instructions(parser, args.check_preamble, "preamble")
@@ -433,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
             preambles=preambles, bodies=primary_bodies,
             endings=endings, ending_bodies=primary_endings, wrapped=primary_wrapped,
             templates=primary_templates if args.compare_templates else None,
-            toolsets=primary_tools,
+            toolsets=primary_tools, body_templates=primary_body_templates,
         )
 
     output = {"input": str(args.input), "field": args.field, **summary}
@@ -446,7 +475,7 @@ def main(argv: list[str] | None = None) -> int:
                 preambles=preambles, bodies=compare_bodies,
                 endings=endings, ending_bodies=compare_endings, wrapped=compare_wrapped,
                 templates=compare_templates if args.compare_templates else None,
-                toolsets=compare_tools,
+                toolsets=compare_tools, body_templates=compare_body_templates,
             )
         # Zero shared hashes can also mean that one schema yielded no usable text.
         if not primary_hashes or not compare_hashes:
@@ -480,6 +509,10 @@ def main(argv: list[str] | None = None) -> int:
             exact_templates = {primary_templates[key] for key in shared}
             output["compare"]["overlap_number_masked"] = len(common)
             output["compare"]["overlap_only_after_number_masking"] = len(common - exact_templates)
+        if primary_body_templates is not None and compare_body_templates is not None:
+            output["compare"]["overlap_only_after_unwrapping_and_masking"] = (
+                primary_body_templates.combined_only(compare_body_templates)
+            )
         if primary_tools is not None and compare_tools is not None:
             output["compare"]["overlap_with_varying_tools"] = sum(
                 _varies(primary_tools[key], compare_tools[key])

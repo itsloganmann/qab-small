@@ -328,6 +328,55 @@ class TestDedupeInventory(unittest.TestCase):
             )
             return json.loads(proc.stdout)
 
+    def test_masking_and_guide_removal_together(self):
+        with tempfile.TemporaryDirectory() as folder:
+            prefix, suffix = Path(folder) / "prefix", Path(folder) / "suffix"
+            prefix.write_text("Estimate.", encoding="utf-8")
+            suffix.write_text("Use SI.", encoding="utf-8")
+            guides = ("--check-preamble", str(prefix), "--check-ending", str(suffix))
+            left = [{"prompt": s} for s in ("Estimate. Wait 3 ms", "Estimate. Wait 4 ms",
+                                            "Area 5 cm^2", "Estimate. Field 3 mT Use SI.")]
+            right = [{"prompt": s} for s in ("Wait 8 ms Use SI.", "Area 8 cm^3 Use SI.",
+                                             "Field 9 mT", "Field 9 mT")]
+            metric = "overlap_only_after_unwrapping_and_masking"
+            for a, b in ((left, right), (right, left)):
+                for flag in ("--check-wrapped", "--compare-templates"):
+                    self.assertNotIn(metric, self.compare(a, b, *guides, flag)["compare"])
+                both = self.compare(a, b, *guides, "--check-wrapped", "--compare-templates")
+                self.assertEqual(both["compare"]["overlap_number_masked"], 0)
+                self.assertEqual(both["compare"]["overlap_across_wrappers"], 0)
+                self.assertEqual(both["compare"][metric], 2)
+                self.assertNotIn("Field 9", json.dumps(both))
+
+    def test_combined_check_excludes_templates_already_matched_either_way(self):
+        with tempfile.TemporaryDirectory() as folder:
+            guide = Path(folder) / "guide"
+            guide.write_text("Estimate.", encoding="utf-8")
+            args = ("--check-preamble", str(guide), "--check-wrapped", "--compare-templates")
+            left = [{"prompt": "Estimate. Wait 1 ms"}, {"prompt": "Estimate. Field 1 mT"}]
+            right = [{"prompt": s} for s in ("Wait 1 ms", "Wait 2 ms", "Field 2 mT",
+                                             "Estimate. Field 3 mT")]
+            for a, b in ((left, right), (right, left)):
+                result = self.compare(a, b, *args)["compare"]
+                self.assertEqual(result["overlap_only_after_unwrapping_and_masking"], 0)
+
+    def test_combined_check_only_uses_selected_first_questions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            guide = Path(folder) / "guide"
+            guide.write_text("Estimate.", encoding="utf-8")
+            args = ("--check-preamble", str(guide), "--check-wrapped", "--compare-templates",
+                    "--compare-field", "messages:user", "--compare-filter", "kind=train")
+            left = [{"prompt": "Estimate. Wait 3 ms"}]
+            match = {"role": "user", "content": "Wait 8 ms"}
+            right = [
+                {"kind": "other", "messages": [match]},
+                {"kind": "train", "messages": [{"role": "user", "content": None}, match]},
+            ]
+            metric = "overlap_only_after_unwrapping_and_masking"
+            self.assertEqual(self.compare(left, right, *args)["compare"][metric], 0)
+            right.append({"kind": "train", "messages": [match]})
+            self.assertEqual(self.compare(left, right, *args)["compare"][metric], 1)
+
     def test_shared_templates_count_groups_instead_of_pairs(self):
         left = [{"prompt": q} for q in ("Add 1", "Add 2", "Add 3", "Scale 0.6", "Scale 0.6")]
         right = [{"prompt": q} for q in ("Add 1", "Add 2", "Add 4", "Scale 1e-3", "Scale 5")]
